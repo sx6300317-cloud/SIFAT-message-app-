@@ -34,6 +34,10 @@ your room, so do not walk while you are in it. Photos from [Poly Haven](https://
 
 **Full screen** is one view you can touch. Use it to set things up.
 
+## Your view
+Your real hands appear in front of the windows. If the room looks too close or too far, open **⚙** and
+change **Camera zoom**: **−** shows more of the room, **+** zooms in.
+
 ## Controller
 Pair the mini VR controller in your phone's Bluetooth settings. These controllers have several modes
 (game, mouse, music); try **game** mode first. Press a button and its number or name appears at the

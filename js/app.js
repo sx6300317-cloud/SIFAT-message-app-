@@ -4,7 +4,7 @@ import { createHandTracker } from './hands.js';
 import { createModelView } from './model.js';
 import { createTapDetector, TIPS } from './typing.js';
 import { WORLDS, loadPhoto, createWorld } from './world.js';
-import { drawHand } from './hand3d.js';
+import { handShape, drawRealHands, cameraFrame } from './cutout.js';
 import { winner, computerMove, shuffledPairs } from './games.js';
 import { poseOf, createMoves } from './moves.js';
 import { createEffects, createSound } from './effects.js';
@@ -14,7 +14,7 @@ const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem('xr.' + k)) ?? d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem('xr.' + k, JSON.stringify(v)); } catch { /* private mode */ } },
 };
-const settings = { fov: 68, sep: 64, opacity: 0.92, key: '', ...store.get('settings', {}) };
+const settings = { fov: 68, sep: 64, view: .75, opacity: 0.92, key: '', ...store.get('settings', {}) };
 
 const stage = $('#stage');
 const native = window.SifatBrowser || null;     // the real browser inside the Android app
@@ -75,7 +75,7 @@ const chrome = createWindow({ id: 'chrome', title: 'Browser', w: 924, h: 728, pi
 const games = createWindow({ id: 'games', title: 'Games', w: 560, h: 640, pitch: 8*DEG, scale: 1 });
 const pw = createWindow({ id: 'powers', title: 'Powers', w: 620, h: 420, yaw: 34*DEG, pitch: 4*DEG, scale: .8 });
 const kb = createWindow({ id: 'kb', title: 'Keyboard', w: 820, h: 376, pitch: -15*DEG, scale: .72, dist: 560 });
-const set = createWindow({ id: 'set', title: 'Settings', w: 640, h: 430, pitch: 4*DEG, scale: 1.1 });
+const set = createWindow({ id: 'set', title: 'Settings', w: 640, h: 500, pitch: 4*DEG, scale: 1.1 });
 const model3d = createWindow({ id: 'm3d', title: '3D model', w: 800, h: 130, pitch: -11*DEG, scale: .9, dist: 780 });
 const holo = { open: false, yaw: 0, pitch: 0, dist: 800, scale: 1, rx: 0.2, ry: 0, spin: true };
 
@@ -272,7 +272,7 @@ const rows = ['1234567890', 'qwertyuiop', 'asdfghjkl', 'zxcvbnm.-_', ['⇧', 'sp
 for (const b of kb.bodies) for (const r of rows) b.append(row(...[...r].map(k => btn(k, 'key', k, 'key' + (k === 'space' ? ' wide' : '')))));
 
 /* Settings */
-const sliders = [['fov', 'View width', 5, 50, 100], ['sep', 'Eye depth', 5, 0, 90], ['opacity', 'Window solidness', .08, .35, 1]];
+const sliders = [['view', 'Camera zoom (− looks farther)', .05, .4, 1.2], ['fov', 'View width', 5, 50, 100], ['sep', 'Eye depth', 5, 0, 90], ['opacity', 'Window solidness', .08, .35, 1]];
 for (const b of set.bodies) {
   for (const [k, label] of sliders) b.append(row(text(label, 'label'), btn('−', 'adjust', k + ':-1'), btn('+', 'adjust', k + ':1')));
   b.append(row(fieldEl('key'), btn('Paste', 'paste', 'key'), btn('Save', 'go', 'key')),
@@ -593,10 +593,29 @@ stage.addEventListener('contextmenu', e => e.preventDefault());
 let detect = null, lastHands = [];
 const wasPinched = new Set();
 const overlays = [...document.querySelectorAll('.hands')];
-function videoToEye(p) {   // video pixels -> eye pixels, matching object-fit: cover
-  const v = videos[0], vw = v.videoWidth || 4, vh = v.videoHeight || 3;
-  const s = Math.max(eyeW / vw, eyeH / vh);
-  return { x: p.x * vw * s + (eyeW - vw * s) / 2, y: p.y * vh * s + (eyeH - vh * s) / 2 };
+const picture = () => cameraFrame(videos[0].videoWidth || 4, videos[0].videoHeight || 3, eyeW, eyeH, settings.view);
+function videoToEye(p) {   // position in the camera picture (0..1) -> eye pixels
+  const f = picture();
+  return { x: f.x + p.x * f.w, y: f.y + p.y * f.h };
+}
+let handPoints = [], drawnAt = '';
+// Redrawn whenever the camera has a new picture, so the hand stays live.
+function drawHands() {
+  const v = videos[0], key = handPoints.length ? `${v.currentTime}|${eyeW}|${eyeH}|${settings.view}|${kb.open}|${JSON.stringify(handPoints[0].pts[8])}` : 'none';
+  if (key === drawnAt) return;
+  drawnAt = key;
+  const f = picture();
+  for (const c of overlays) {
+    const g = c.getContext('2d');
+    g.clearRect(0, 0, c.width, c.height);
+    drawRealHands(g, v, f, handPoints.map(h => h.pts));
+    for (const h of handPoints) {
+      g.fillStyle = 'rgba(120,230,255,.9)';
+      if (kb.open) for (const i of TIPS) { g.beginPath(); g.arc(h.pts[i].x, h.pts[i].y, 4, 0, 7); g.fill(); }
+      g.strokeStyle = h.pinch ? '#ffb347' : 'rgba(255,255,255,.8)'; g.lineWidth = 2;
+      g.beginPath(); g.arc((h.pts[4].x + h.pts[8].x) / 2, (h.pts[4].y + h.pts[8].y) / 2, h.pinch ? 6 : 9, 0, 7); g.stroke();
+    }
+  }
 }
 const taps = createTapDetector();
 const smooth = new Map(), lastTap = new Map();
@@ -671,18 +690,8 @@ export function applyHands(hands, now = performance.now()) {
   }
   for (const id of [...wasPinched]) if (!seen.has(id)) { wasPinched.delete(id); release(id); }
   for (const id of smooth.keys()) if (!seen.has(id)) smooth.delete(id);
-  overlays.forEach((c, eye) => {
-    const g = c.getContext('2d');
-    g.clearRect(0, 0, c.width, c.height);
-    for (const h of hands) {
-      if (h.pts.length < 21) continue;
-      const pts = h.pts.map(videoToEye);
-      // Shift the glove a little per eye so it sits at the hand's real distance.
-      const far = Math.max(280, Math.min(1500, 120 / (Math.hypot((h.pts[9].x - h.pts[0].x) * aspect, h.pts[9].y - h.pts[0].y) || .2)));
-      const shift = stereo ? (eye ? -1 : 1) * focal * settings.sep / 2 / far * .5 : 0;
-      drawHand(g, pts.map(p => ({ x: p.x + shift, y: p.y })), h.pts.map(p => p.z), h.pinch);
-    }
-  });
+  handPoints = hands.filter(h => h.pts.length >= 21).map(h => ({ pts: h.pts.map(videoToEye), pinch: h.pinch }));
+  drawHands();
 }
 
 /* ---------- head, layout, loop ---------- */
@@ -709,8 +718,12 @@ function layout() {
   boxes = eyesEl.slice(0, stereo ? 2 : 1).map(el => ({ x: el.offsetLeft, y: el.offsetTop }));
   focal = eyeH / 2 / Math.tan(settings.fov * DEG / 2);
   for (const c of overlays) { c.width = eyeW; c.height = eyeH; }
+  drawnAt = '';
+  const f = picture();
+  for (const v of videos) Object.assign(v.style, { left: f.x + 'px', top: f.y + 'px', width: f.w + 'px', height: f.h + 'px' });
 }
 addEventListener('resize', layout);
+for (const v of videos) for (const n of ['loadedmetadata', 'resize']) v.addEventListener(n, layout);
 
 let toastTimer;
 function toast(msg, ms = 3500) {
@@ -740,7 +753,9 @@ function placeBrowser() {
       // Windows nearer than the browser must stay on top of the page.
       const cover = windows.filter(w => w.open && w !== chrome && rank(w) > rank(chrome))
         .map(w => windowBox(w, 0, 0, w.w, w.h, q, eyeOffset(i), focal, eyeW, eyeH)).filter(Boolean).map(frac);
-      return box && { box: frac(box), lens: frac({ x: 0, y: 0, w: eyeW, h: eyeH }), cover };
+      const hand = handPoints.flatMap(h => handShape(h.pts)).map(([x1, y1, x2, y2, r]) =>
+        [(x1 + o.x) / W, (y1 + o.y) / H, (x2 + o.x) / W, (y2 + o.y) / H, r / W].map(v => +v.toFixed(4)));
+      return box && { box: frac(box), lens: frac({ x: 0, y: 0, w: eyeW, h: eyeH }), cover, hand };
     });
     if (eyes.every(Boolean)) {
       const at = lastHands.length ? videoToEye(lastHands[0]) : aim();
@@ -770,6 +785,7 @@ function frame(now) {
   cameras.forEach(el => el.style.perspective = focal + 'px');
   transformWindows([0, 1].map(i => eyeView(eyeOffset(i))), qRotate(q, [0, 0, -1]));
   if (native) placeBrowser();
+  drawHands();
   drawEffects(now);
   document.querySelectorAll('.reticle').forEach(r => r.style.transform = `translate(${p.x}px,${p.y}px)`);
   if (holo.spin && !drags.size) holo.ry += 0.008;
@@ -808,10 +824,13 @@ async function start() {
   drawFields();
   requestAnimationFrame(frame);
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } } });
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 960 }, frameRate: { ideal: 30 } } });
     for (const v of videos) { v.srcObject = stream; v.play().catch(() => {}); }
     // Keep the room in focus, on phones that allow asking for it.
-    stream.getVideoTracks()[0].applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+    const track = stream.getVideoTracks()[0];
+    track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+    const widest = track.getCapabilities?.().zoom?.min;          // below 1 on phones with a wide lens
+    if (widest) track.applyConstraints({ advanced: [{ zoom: widest }] }).catch(() => {});
   } catch { return toast('Camera is blocked. Allow camera access, and open the page with https.', 8000); }
   toast('Loading hand tracking…', 15000);
   try { detect = await createHandTracker(videos[0]); toast('Hands ready. Pinch thumb and finger to click or grab.'); }
