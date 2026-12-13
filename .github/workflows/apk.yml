@@ -22,6 +22,7 @@ jobs:
           cp -r index.html style.css js android/app/src/main/assets/
       - name: Add the 360 photos (Poly Haven, CC0)
         run: |
+          command -v convert || { sudo apt-get update -q; sudo apt-get install -y -q imagemagick; }
           mkdir -p android/app/src/main/assets/worlds
           for name in lilienstein lakeside meadow_2; do
             curl -fsSL -A SifatXR-build -o "/tmp/$name.jpg" "https://dl.polyhaven.org/file/ph-assets/HDRIs/extra/Tonemapped%20JPG/$name.jpg"
