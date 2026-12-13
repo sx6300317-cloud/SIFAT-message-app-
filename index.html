@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#08131c">
+  <title>Sifat XR</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="intro">
+    <h1>Sifat XR</h1>
+    <p>Floating windows over your real room. Pinch to click and move. Pinch a window with both hands to stretch it.</p>
+    <button id="start-vr">Start in VR headset</button>
+    <button id="start-flat" class="secondary">Start on phone screen</button>
+    <p class="small">Allow the camera when asked. Turn the phone sideways. The headset must not cover the back camera.</p>
+  </main>
+
+  <div id="stage" hidden>
+    <div class="eye">
+      <video autoplay muted playsinline></video>
+      <div class="view"><div class="camera"></div></div>
+    </div>
+    <div class="eye">
+      <video autoplay muted playsinline></video>
+      <div class="view"><div class="camera"></div></div>
+    </div>
+    <canvas id="gl"></canvas>
+    <div class="top"><div class="half"><canvas class="hands"></canvas><i class="reticle"></i><div class="toast"></div></div><div class="half"><canvas class="hands"></canvas><i class="reticle"></i><div class="toast"></div></div></div>
+    <button id="exit" aria-label="Exit">✕</button>
+    <label id="pick" for="file" hidden>📁 Model</label>
+  </div>
+  <input id="file" type="file" accept=".glb,model/gltf-binary" hidden>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

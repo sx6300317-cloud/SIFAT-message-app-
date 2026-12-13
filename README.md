@@ -1,0 +1,45 @@
+# Sifat XR
+
+Floating windows over your real room, for a phone inside a VR headset.
+
+## Put it online (one time)
+The camera only works on an `https` address, so use GitHub Pages:
+
+1. On GitHub open this repository → **Settings** → **Pages**.
+2. Under **Build and deployment** choose **Deploy from a branch**, branch **main**, folder **/ (root)**, then **Save**.
+3. Wait a minute or two, then open https://sx6300317-cloud.github.io/SIFAT-message-app-/ in Chrome on your phone.
+
+## Use it
+1. Turn on auto-rotate. Tap **Start in VR headset** and allow the camera.
+2. Put the phone in the headset. The headset must not cover the back camera.
+3. Hold your hand in front of the camera.
+
+| Action | Hands | Controller |
+|---|---|---|
+| Click | pinch thumb and finger | look at it, press |
+| Move a window | pinch it and drag | press its title bar, turn head, press again |
+| Resize | pinch it with both hands and stretch | **+** / **−** |
+| Close | pinch **✕** | back button |
+
+**Start on phone screen** shows one full-screen view you can touch. Use it to set things up.
+
+## Controller
+Pair the mini VR controller in your phone's Bluetooth settings. These controllers have several modes
+(game, mouse, music); try **game** mode first. Press a button and its number or name appears at the
+bottom of the view. A real Bluetooth keyboard types straight into the selected box.
+Music/volume mode does not work: web pages cannot read those buttons.
+
+## YouTube and the web
+* Paste a video link and press **Go**. To search by words, add a free
+  [YouTube Data API key](https://console.cloud.google.com/apis/library/youtube.googleapis.com) in Settings.
+  The key is stored only on your phone. Never put it in this repository.
+* **Search** reads Wikipedia and works fully with hands and controller.
+* **Web** shows Google or a site inside a window. Many sites refuse this. In VR you can scroll the page
+  but not click links inside it; use **Open in Chrome** or the phone-screen mode for that.
+
+## 3D models
+Open **3D**, tap **📁 Model** on the phone screen and choose a `.glb` file (without Draco compression).
+
+## Code
+Plain HTML and JavaScript, no build step. Hand tracking is Google MediaPipe and 3D is three.js,
+both downloaded when the app runs. Tests: `node --test tests/`
