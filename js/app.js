@@ -16,7 +16,7 @@ const videos = [...document.querySelectorAll('video')];
 const cameras = [...document.querySelectorAll('.camera')];
 initWindows(cameras);
 
-let stereo = true, eyeW = 0, eyeH = 0, focal = 300;
+let stereo = false, eyeW = 0, eyeH = 0, focal = 300, boxes = [];
 let q = [0, 0, 0, 1], sensorQ = null, recenterQ = [0, 0, 0, 1], look = { yaw: 0, pitch: 0 };
 let cursor = { x: 0, y: 0 };          // offset from the centre of the view (controller stick)
 let focused = null;                   // text field that receives typing
@@ -59,7 +59,7 @@ async function paste() {
 }
 
 /* ---------- windows ---------- */
-const home = createWindow({ id: 'home', title: 'Home', w: 960, h: 138, pitch: -25*DEG, scale: .9, closable: false });
+const home = createWindow({ id: 'home', title: 'Home', w: 960, h: 138, pitch: -25*DEG, scale: .8, closable: false });
 const yt = createWindow({ id: 'yt', title: 'YouTube', w: 800, h: 590, pitch: 10*DEG, scale: .85 });
 const wiki = createWindow({ id: 'wiki', title: 'Search', w: 760, h: 600, pitch: 10*DEG, scale: .85 });
 const web = createWindow({ id: 'web', title: 'Web', w: 820, h: 620, pitch: 10*DEG, scale: .85 });
@@ -79,7 +79,7 @@ for (const b of home.bodies) b.append(row(
 /* YouTube: two players (one per eye); the right one is muted and kept in step with the left. */
 const YT_ORIGIN = 'https://www.youtube-nocookie.com';
 const ytFrames = [], ytTime = [0, 0];
-let ytPlaying = false, ytMuted = false;
+let ytPlaying = false, ytMuted = false, ytVideo = '';
 for (const [i, b] of yt.bodies.entries()) {
   const screen = box('video-box');
   screen.append(text('Choose a video. Paste a YouTube link below, then press Go.'));
@@ -89,14 +89,15 @@ for (const [i, b] of yt.bodies.entries()) {
 }
 const ytCmd = (i, func, args = []) =>
   ytFrames[i]?.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args }), YT_ORIGIN);
-function play(id) {
-  ytFrames.length = 0; ytTime.fill(0); ytPlaying = true; ytMuted = false;
+function play(id, start = 0) {
+  ytVideo = id;
+  ytFrames.length = 0; ytTime.fill(start); ytPlaying = true; ytMuted = false;
   yt.bodies.forEach((b, i) => {
     const f = document.createElement('iframe');
     f.allow = 'autoplay; encrypted-media; fullscreen';
     f.referrerPolicy = 'strict-origin-when-cross-origin';
     if (stereo || i === 0) {
-      f.src = `${YT_ORIGIN}/embed/${id}?autoplay=1&playsinline=1&enablejsapi=1&rel=0${i ? '&mute=1' : ''}`;
+      f.src = `${YT_ORIGIN}/embed/${id}?autoplay=1&playsinline=1&enablejsapi=1&rel=0&start=${Math.floor(start)}${i ? '&mute=1' : ''}`;
       f.onload = () => f.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: i }), YT_ORIGIN);
       ytFrames[i] = f;
     }
@@ -225,7 +226,8 @@ const byId = id => windows.find(w => w.id === id);
 function closeWindow(win) {
   win.open = false;
   // Stop sound and loading when a window is closed.
-  if (win === yt) { yt.bodies.forEach(b => b.querySelector('.video-box').replaceChildren()); ytFrames.length = 0; }
+  if (win === yt) { ytVideo = ''; yt.bodies.forEach(b => b.querySelector('.video-box').replaceChildren()); ytFrames.length = 0; }
+  if (win === web) webAddress = '';
   if (win === web) web.bodies.forEach(b => b.querySelector('.web-view').replaceChildren());
   if (win === model3d) { holo.open = false; $('#pick').hidden = true; }
 }
@@ -383,20 +385,23 @@ function pollPad() {
 
 /* Touch / mouse */
 stage.addEventListener('pointerdown', e => {
-  if (e.target.closest('#exit, #pick')) return;
+  if (e.target.closest('button, #pick')) return;
   if (e.pointerType === 'mouse' && stereo) return e.button === 2 ? back() : select();  // controller in mouse mode
-  const eye = eyesEl[0].getBoundingClientRect();
-  const x = (e.clientX - eye.left) % eyeW, y = e.clientY - eye.top;
+  const { x, y } = inEye(e);
   press('ptr', x, y);
   if (!drags.has('ptr') && !pick(rayAt(x, y))) lookDrag = { x: e.clientX, y: e.clientY };
 });
 let lookDrag = null;
+function inEye(e) {          // screen touch -> position inside whichever eye it landed on
+  const right = eyesEl[1].getBoundingClientRect();
+  const eye = stereo && e.clientX >= right.left ? right : eyesEl[0].getBoundingClientRect();
+  return { x: e.clientX - eye.left, y: e.clientY - eye.top };
+}
 stage.addEventListener('pointermove', e => {
-  const eye = eyesEl[0].getBoundingClientRect();
   if (lookDrag) {
     look.yaw += (e.clientX - lookDrag.x) / focal; look.pitch += (e.clientY - lookDrag.y) / focal;
     lookDrag = { x: e.clientX, y: e.clientY };
-  } else move('ptr', (e.clientX - eye.left) % eyeW, e.clientY - eye.top);
+  } else { const p = inEye(e); move('ptr', p.x, p.y); }
 });
 for (const n of ['pointerup', 'pointercancel']) addEventListener(n, () => { release('ptr'); lookDrag = null; });
 stage.addEventListener('contextmenu', e => e.preventDefault());
@@ -453,8 +458,9 @@ function applySettings() {
 }
 function layout() {
   stage.classList.toggle('mono', !stereo);
-  eyeW = Math.floor(stage.clientWidth / (stereo ? 2 : 1));
-  eyeH = stage.clientHeight;
+  eyeW = eyesEl[0].clientWidth;
+  eyeH = eyesEl[0].clientHeight;
+  boxes = eyesEl.slice(0, stereo ? 2 : 1).map(el => ({ x: el.offsetLeft, y: el.offsetTop }));
   focal = eyeH / 2 / Math.tan(settings.fov * DEG / 2);
   for (const c of overlays) { c.width = eyeW; c.height = eyeH; }
 }
@@ -490,18 +496,32 @@ function frame(now) {
   transformWindows([0, 1].map(i => eyeView(stereo ? (i ? 1 : -1) * settings.sep / 2 : 0)), qRotate(q, [0, 0, -1]));
   document.querySelectorAll('.reticle').forEach(r => r.style.transform = `translate(${p.x}px,${p.y}px)`);
   if (holo.spin && !drags.size) holo.ry += 0.008;
-  modelView?.render({ state: holo, eyes: stereo ? 2 : 1, eyeW, eyeH, focal, q, sep: settings.sep, dirFrom });
+  modelView?.render({ state: holo, boxes, width: stage.clientWidth, height: stage.clientHeight, eyeW, eyeH, focal, q, sep: settings.sep, dirFrom });
   requestAnimationFrame(frame);
 }
 
-/* ---------- start ---------- */
-async function start(mode) {
-  stereo = mode === 'vr';
-  $('#intro').hidden = true;
-  stage.hidden = false;
+/* ---------- start and mode switch ---------- */
+function setMode(vr) {
+  stereo = vr;
+  $('#mode-vr').classList.toggle('on', vr);
+  $('#mode-flat').classList.toggle('on', !vr);
+  drags.clear(); carry = null; cursor = { x: 0, y: 0 };
+  layout();
+  // The second eye needs its own copy of a video or web page.
+  if (yt.open && ytVideo) play(ytVideo, ytTime[0]);
+  if (web.open && webAddress) loadWeb(webAddress);
+}
+async function immersive() {   // browsers only allow these after a tap
   try { await DeviceOrientationEvent.requestPermission?.(); } catch { /* iPhone only */ }
   try { await document.documentElement.requestFullscreen?.(); await screen.orientation?.lock?.('landscape'); } catch { /* not allowed on every phone */ }
   try { await navigator.wakeLock?.request('screen'); } catch { /* optional */ }
+}
+$('#mode-vr').onclick = () => { setMode(true); immersive(); };
+$('#mode-flat').onclick = () => { setMode(false); immersive(); };
+$('#exit').onclick = () => setMode(false);
+$('#gear').onclick = () => act('open', 'set');
+
+async function start() {
   applySettings();
   openWindow(home);
   drawFields();
@@ -514,6 +534,4 @@ async function start(mode) {
   try { detect = await createHandTracker(videos[0]); toast('Hands ready. Pinch thumb and finger to click or grab.'); }
   catch { toast('Hand tracking could not load. Check your internet. Controller still works.', 8000); }
 }
-$('#start-vr').onclick = () => start('vr');
-$('#start-flat').onclick = () => start('flat');
-$('#exit').onclick = () => location.reload();
+start();

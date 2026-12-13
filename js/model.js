@@ -37,8 +37,10 @@ export async function createModelView(canvas) {
 
   return {
     load(url) { return new GLTFLoader().loadAsync(url).then(g => show(g.scene)); },
-    render({ state, eyes, eyeW, eyeH, focal, q, sep, dirFrom }) {
-      renderer.setSize(eyeW * eyes, eyeH, false);
+    render({ state, boxes, width, height, eyeW, eyeH, focal, q, sep, dirFrom }) {
+      renderer.setSize(width, height, false);
+      renderer.setScissorTest(false);
+      renderer.clear();
       renderer.setScissorTest(true);
       holder.visible = state.open;
       holder.position.fromArray(dirFrom(state.yaw, state.pitch).map(v => v * state.dist));
@@ -48,11 +50,12 @@ export async function createModelView(canvas) {
       camera.aspect = eyeW / eyeH;
       camera.updateProjectionMatrix();
       camera.quaternion.fromArray(q);
-      for (let i = 0; i < eyes; i++) {
-        const off = eyes === 2 ? (i ? sep / 2 : -sep / 2) : 0;
+      for (let i = 0; i < boxes.length; i++) {
+        const off = boxes.length === 2 ? (i ? sep / 2 : -sep / 2) : 0;
         camera.position.set(off, 0, 0).applyQuaternion(camera.quaternion);
-        renderer.setViewport(i * eyeW, 0, eyeW, eyeH);
-        renderer.setScissor(i * eyeW, 0, eyeW, eyeH);
+        const bottom = height - boxes[i].y - eyeH;     // WebGL counts from the bottom
+        renderer.setViewport(boxes[i].x, bottom, eyeW, eyeH);
+        renderer.setScissor(boxes[i].x, bottom, eyeW, eyeH);
         renderer.render(scene, camera);
       }
     },

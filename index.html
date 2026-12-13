@@ -9,15 +9,13 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <main id="intro">
-    <h1>Sifat XR</h1>
-    <p>Floating windows over your real room. Pinch to click and move. Pinch a window with both hands to stretch it.</p>
-    <button id="start-vr">Start in VR headset</button>
-    <button id="start-flat" class="secondary">Start on phone screen</button>
-    <p class="small">Allow the camera when asked. Turn the phone sideways. The headset must not cover the back camera.</p>
-  </main>
+  <svg width="0" height="0" aria-hidden="true">
+    <clipPath id="lens" clipPathUnits="objectBoundingBox">
+      <path d="M.058 .057 Q.5 -.057 .942 .057 Q1.058 .5 .942 .943 Q.5 1.057 .058 .943 Q-.058 .5 .058 .057Z"/>
+    </clipPath>
+  </svg>
 
-  <div id="stage" hidden>
+  <div id="stage" class="mono">
     <div class="eye">
       <video autoplay muted playsinline></video>
       <div class="view"><div class="camera"></div></div>
@@ -28,7 +26,10 @@
     </div>
     <canvas id="gl"></canvas>
     <div class="top"><div class="half"><canvas class="hands"></canvas><i class="reticle"></i><div class="toast"></div></div><div class="half"><canvas class="hands"></canvas><i class="reticle"></i><div class="toast"></div></div></div>
-    <button id="exit" aria-label="Exit">✕</button>
+    <i id="divider"></i>
+    <nav id="modes"><button id="mode-flat" class="on">Full screen</button><button id="mode-vr">VR mode</button></nav>
+    <button id="exit" class="vr-only" aria-label="Leave VR mode">✕</button>
+    <button id="gear" class="vr-only" aria-label="Settings">⚙</button>
     <label id="pick" for="file" hidden>📁 Model</label>
   </div>
   <input id="file" type="file" accept=".glb,model/gltf-binary" hidden>

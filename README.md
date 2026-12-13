@@ -14,8 +14,9 @@ The camera only works on an `https` address, so use GitHub Pages:
 3. Wait a minute or two, then open https://sx6300317-cloud.github.io/SIFAT-message-app-/ in Chrome on your phone.
 
 ## Use it
-1. Turn on auto-rotate. Tap **Start in VR headset** and allow the camera.
-2. Put the phone in the headset. The headset must not cover the back camera.
+1. Open the app and allow the camera. It starts in **Full screen** (one view).
+2. Tap **VR mode** at the top for the two-lens view, then put the phone in the headset.
+   **✕** returns to full screen and **⚙** opens Settings. The headset must not cover the back camera.
 3. Hold your hand in front of the camera.
 
 | Action | Hands | Controller |
@@ -25,7 +26,7 @@ The camera only works on an `https` address, so use GitHub Pages:
 | Resize | pinch it with both hands and stretch | **+** / **−** |
 | Close | pinch **✕** | back button |
 
-**Start on phone screen** shows one full-screen view you can touch. Use it to set things up.
+**Full screen** is one view you can touch. Use it to set things up.
 
 ## Controller
 Pair the mini VR controller in your phone's Bluetooth settings. These controllers have several modes
@@ -39,7 +40,7 @@ Music/volume mode does not work: web pages cannot read those buttons.
   The key is stored only on your phone. Never put it in this repository.
 * **Search** reads Wikipedia and works fully with hands and controller.
 * **Web** shows Google or a site inside a window. Many sites refuse this. In VR you can scroll the page
-  but not click links inside it; use **Open in Chrome** or the phone-screen mode for that.
+  but not click links inside it; use **Open in Chrome** or full-screen mode for that.
 
 ## 3D models
 Open **3D**, tap **📁 Model** on the phone screen and choose a `.glb` file (without Draco compression).
