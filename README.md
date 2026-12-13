@@ -2,6 +2,10 @@
 
 Floating windows over your real room, for a phone inside a VR headset.
 
+## Android app
+Download: https://github.com/sx6300317-cloud/SIFAT-message-app-/releases/latest/download/SifatXR.apk
+GitHub builds a new one after every change. Uninstall the old app before installing a newer one.
+
 ## Put it online (one time)
 The camera only works on an `https` address, so use GitHub Pages:
 

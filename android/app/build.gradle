@@ -1,0 +1,17 @@
+plugins { id 'com.android.application' version '8.5.2' }
+
+android {
+    namespace 'com.sifat.xr'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'com.sifat.xr'
+        minSdk 26
+        targetSdk 34
+        versionCode((System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger())
+        versionName '1.0'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

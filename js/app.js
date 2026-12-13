@@ -50,7 +50,10 @@ function type(ch) {
 }
 async function paste() {
   try {
-    const t = await navigator.clipboard.readText();
+    // Inside the Android app the browser clipboard is blocked, so the app hands the text over.
+    const t = location.hostname === 'appassets.androidplatform.net'
+      ? await (await fetch('/__clipboard')).text()
+      : await navigator.clipboard.readText();
     if (focused && t) { fields[focused].value = t.trim(); drawFields(); }
   } catch { toast('Paste was blocked by the browser'); }
 }
