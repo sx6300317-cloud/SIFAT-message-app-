@@ -52,8 +52,9 @@ title bar. (The website version cannot do this; there you paste a video link ins
 ## Games
 **🎮 Games**: noughts and crosses, memory pairs, and bubbles you pop with your fingers.
 
-## Powers
-**⚡ Powers**: one finger makes a blue orb, two fingers a red orb; push your hand forward to throw it.
+## Animations
+Open **◈ 3D**, then **✨ Animation**. The hand moves work only while that window is open.
+ one finger makes a blue orb, two fingers a red orb; push your hand forward to throw it.
 Punch forward with a fist to smash the wall. Hold two open hands together to charge a beam, then push.
 The wall is imaginary; the app does not map your room. Stay clear of furniture and real walls.
 

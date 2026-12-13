@@ -1,4 +1,4 @@
-import { DEG, qMul, qAxis, qRotate, deviceQuaternion, dirFrom, anglesFrom, screenRay, youtubeId, webUrl, windowBox } from './math.js';
+import { DEG, qMul, qAxis, qRotate, deviceQuaternion, dirFrom, anglesFrom, screenRay, youtubeId, webUrl, windowBox, windowCorners } from './math.js';
 import { windows, initWindows, createWindow, btn, openWindow, focusWindow, pick, setHover, transformWindows, rank } from './windows.js';
 import { createHandTracker } from './hands.js';
 import { createModelView } from './model.js';
@@ -67,16 +67,16 @@ async function paste() {
 }
 
 /* ---------- windows ---------- */
-const home = createWindow({ id: 'home', title: 'Home', w: 1180, h: 138, pitch: -25*DEG, scale: .66, dist: 800, closable: false });
+const home = createWindow({ id: 'home', title: 'Home', w: 1040, h: 138, pitch: -25*DEG, scale: .74, dist: 800, closable: false });
 const yt = createWindow({ id: 'yt', title: 'YouTube', w: 800, h: 590, pitch: 10*DEG, scale: 1.05 });
 const wiki = createWindow({ id: 'wiki', title: 'Search', w: 760, h: 600, pitch: 10*DEG, scale: 1.05 });
 const web = createWindow({ id: 'web', title: 'Web', w: 820, h: 620, pitch: 10*DEG, scale: 1.05 });
 const chrome = createWindow({ id: 'chrome', title: 'Browser', w: 924, h: 728, pitch: 5*DEG, scale: .9 });
 const games = createWindow({ id: 'games', title: 'Games', w: 560, h: 640, pitch: 8*DEG, scale: 1 });
-const pw = createWindow({ id: 'powers', title: 'Powers', w: 620, h: 420, yaw: 34*DEG, pitch: 4*DEG, scale: .8 });
+const pw = createWindow({ id: 'powers', title: 'Animation', w: 620, h: 420, yaw: 34*DEG, pitch: 4*DEG, scale: .8 });
 const kb = createWindow({ id: 'kb', title: 'Keyboard', w: 820, h: 376, pitch: -15*DEG, scale: .72, dist: 560 });
 const set = createWindow({ id: 'set', title: 'Settings', w: 640, h: 500, pitch: 4*DEG, scale: 1.1 });
-const model3d = createWindow({ id: 'm3d', title: '3D model', w: 800, h: 130, pitch: -11*DEG, scale: .9, dist: 780 });
+const model3d = createWindow({ id: 'm3d', title: '3D model', w: 1000, h: 130, pitch: -11*DEG, scale: .9, dist: 780 });
 const holo = { open: false, yaw: 0, pitch: 0, dist: 800, scale: 1, rx: 0.2, ry: 0, spin: true };
 
 const row = (...items) => { const d = document.createElement('div'); d.className = 'row'; d.append(...items); return d; };
@@ -87,7 +87,7 @@ for (const b of home.bodies) b.append(row(
   btn('▶ YouTube', native ? 'browse' : 'open', native ? 'https://m.youtube.com' : 'yt'),
   btn('🔍 Search', 'open', 'wiki'),
   btn(native ? '🌐 Google' : '🌐 Web', native ? 'browse' : 'open', native ? 'https://www.google.com' : 'web'),
-  btn('🎮 Games', 'open', 'games'), btn('⚡ Powers', 'open', 'powers'), btn('◈ 3D', 'open', 'm3d'), btn('⌨', 'open', 'kb'),
+  btn('🎮 Games', 'open', 'games'), btn('◈ 3D', 'open', 'm3d'), btn('⌨', 'open', 'kb'),
   btn('👁 Peek', 'peek'), btn('⟳ Center', 'recenter'), btn('⚙', 'open', 'set')));
 
 /* Browser window: the page itself is drawn by Android on top of the empty area. */
@@ -280,7 +280,7 @@ for (const b of set.bodies) {
 }
 
 /* 3D */
-for (const b of model3d.bodies) b.append(row(btn('Load .glb file', 'm3d-file'), btn('Spin', 'm3d-spin'), btn('Bring here', 'm3d-here'), btn('Reset', 'm3d-reset'), btn('🌍 World', 'world')));
+for (const b of model3d.bodies) b.append(row(btn('Load .glb file', 'm3d-file'), btn('Spin', 'm3d-spin'), btn('Bring here', 'm3d-here'), btn('Reset', 'm3d-reset'), btn('🌍 World', 'world'), btn('✨ Animation', 'open', 'powers')));
 let modelView = null, modelLoading = null;
 function needModel() {
   modelLoading ||= createModelView($('#gl')).then(v => modelView = v)
@@ -365,9 +365,9 @@ function closeWindow(win) {
   if (win === yt) { ytVideo = ''; yt.bodies.forEach(b => b.querySelector('.video-box').replaceChildren()); ytFrames.length = 0; }
   if (win === web) webAddress = '';
   if (win === web) web.bodies.forEach(b => b.querySelector('.web-view').replaceChildren());
-  if (win === model3d) { holo.open = false; $('#pick').hidden = true; }
+  if (win === model3d) { holo.open = false; $('#pick').hidden = true; if (pw.open) closeWindow(pw); }
   if (win === games) { game = ''; clearBubbles(); }
-  if (win === pw) { effects.clear(); moves = createMoves(); }
+  if (win === pw) { effects.clear(); moves = createMoves(); holo.open = model3d.open; }
   if (win === chrome) { native?.close(); if (focused === 'page') focused = null; }
   if (win === kb && focused === 'page') focused = null;
 }
@@ -379,7 +379,7 @@ function act(name, arg, win) {
       if (target.open && arg === 'kb') return closeWindow(target);
       openWindow(target, q);
       if (arg === 'kb') kbPlaced = false;
-      if (arg === 'powers') target.yaw -= 32*DEG;     // beside the view, not in the way of it
+      if (arg === 'powers') { target.yaw -= 32*DEG; holo.open = false; }  // beside the view; the model steps aside
       const field = { yt: 'yt', wiki: 'wiki', web: 'web' }[arg];
       if (field) { focused = field; openWindow(kb, q); kbPlaced = false; drawFields(); }
       if (arg === 'm3d') { holo.open = true; holo.yaw = target.yaw; holo.pitch = 0; needModel(); $('#pick').hidden = false; }
@@ -601,21 +601,34 @@ function videoToEye(p) {   // position in the camera picture (0..1) -> eye pixel
 let handPoints = [], drawnAt = '';
 // Redrawn whenever the camera has a new picture, so the hand stays live.
 function drawHands() {
-  const v = videos[0], key = handPoints.length ? `${v.currentTime}|${eyeW}|${eyeH}|${settings.view}|${kb.open}|${JSON.stringify(handPoints[0].pts[8])}` : 'none';
+  const v = videos[0], shown = hidden ? [] : windows.filter(w => w.open);
+  const key = handPoints.length ? [v.currentTime, eyeW, eyeH, settings.view, kb.open, q.map(n => n.toFixed(3)),
+    shown.map(w => [w.id, w.yaw, w.pitch, w.scale, w.dist]), handPoints[0].pts[8].x].join() : 'none';
   if (key === drawnAt) return;
   drawnAt = key;
   const f = picture();
-  for (const c of overlays) {
+  const sharp = window.devicePixelRatio || 1;
+  overlays.forEach((c, eye) => {
     const g = c.getContext('2d');
-    g.clearRect(0, 0, c.width, c.height);
-    drawRealHands(g, v, f, handPoints.map(h => h.pts));
+    g.setTransform(sharp, 0, 0, sharp, 0, 0);
+    g.clearRect(0, 0, eyeW, eyeH);
+    // Elsewhere the camera itself is visible, so nothing needs to be drawn over it.
+    const covers = shown.map(w => windowCorners(w, 0, 0, w.w, w.h, q, eyeOffset(eye), focal, eyeW, eyeH)).filter(Boolean);
+    if (handPoints.length && covers.length) {
+      g.save();
+      g.beginPath();
+      for (const [tl, tr, bl, br] of covers) { g.moveTo(tl.x, tl.y); g.lineTo(tr.x, tr.y); g.lineTo(br.x, br.y); g.lineTo(bl.x, bl.y); g.closePath(); }
+      g.clip();
+      drawRealHands(g, v, f, handPoints.map(h => h.pts));
+      g.restore();
+    }
     for (const h of handPoints) {
       g.fillStyle = 'rgba(120,230,255,.9)';
       if (kb.open) for (const i of TIPS) { g.beginPath(); g.arc(h.pts[i].x, h.pts[i].y, 4, 0, 7); g.fill(); }
       g.strokeStyle = h.pinch ? '#ffb347' : 'rgba(255,255,255,.8)'; g.lineWidth = 2;
       g.beginPath(); g.arc((h.pts[4].x + h.pts[8].x) / 2, (h.pts[4].y + h.pts[8].y) / 2, h.pinch ? 6 : 9, 0, 7); g.stroke();
     }
-  }
+  });
 }
 const taps = createTapDetector();
 const smooth = new Map(), lastTap = new Map();
@@ -717,7 +730,8 @@ function layout() {
   eyeH = eyesEl[0].clientHeight;
   boxes = eyesEl.slice(0, stereo ? 2 : 1).map(el => ({ x: el.offsetLeft, y: el.offsetTop }));
   focal = eyeH / 2 / Math.tan(settings.fov * DEG / 2);
-  for (const c of overlays) { c.width = eyeW; c.height = eyeH; }
+  const sharp = window.devicePixelRatio || 1;
+  for (const c of overlays) { c.width = Math.round(eyeW * sharp); c.height = Math.round(eyeH * sharp); }
   drawnAt = '';
   const f = picture();
   for (const v of videos) Object.assign(v.style, { left: f.x + 'px', top: f.y + 'px', width: f.w + 'px', height: f.h + 'px' });

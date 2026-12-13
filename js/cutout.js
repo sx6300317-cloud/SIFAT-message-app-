@@ -9,7 +9,7 @@ export function handShape(p) {
   const lines = [];
   for (const chain of CHAINS) {
     for (let k = 0; k < chain.length - 1; k++) {
-      const radius = palm * (chain[0] === 0 && k === 0 ? .3 : Math.max(.15, .24 - k * .025));
+      const radius = palm * (chain[0] === 0 && k === 0 ? .3 : Math.max(.13, .21 - k * .025));
       lines.push([p[chain[k]].x, p[chain[k]].y, p[chain[k + 1]].x, p[chain[k + 1]].y, radius]);
     }
   }

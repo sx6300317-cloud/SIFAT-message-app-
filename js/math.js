@@ -79,14 +79,18 @@ export function project(p, q, eyeOffset, focal, eyeW, eyeH) {
   return { x: eyeW / 2 + focal * (c[0] - eyeOffset) / -c[2], y: eyeH / 2 - focal * c[1] / -c[2] };
 }
 // Screen box around part of a window (x, y, w, h in the window's own pixels).
-export function windowBox(win, x, y, w, h, q, eyeOffset, focal, eyeW, eyeH) {
+export function windowCorners(win, x, y, w, h, q, eyeOffset, focal, eyeW, eyeH) {
   const c = dirFrom(win.yaw, win.pitch).map(v => v * win.dist);
   const { right, up } = basis(win.yaw, win.pitch);
   const pts = [[x, y], [x + w, y], [x, y + h], [x + w, y + h]].map(([px, py]) => {
     const dx = (px - win.w / 2) * win.scale, dy = -(py - win.h / 2) * win.scale;
     return project(c.map((v, i) => v + right[i] * dx + up[i] * dy), q, eyeOffset, focal, eyeW, eyeH);
   });
-  if (pts.some(p => !p)) return null;
+  return pts.some(p => !p) ? null : pts;         // top left, top right, bottom left, bottom right
+}
+export function windowBox(...args) {
+  const pts = windowCorners(...args);
+  if (!pts) return null;
   const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
   return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
 }
