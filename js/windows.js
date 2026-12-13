@@ -50,6 +50,7 @@ export function openWindow(win, q) {
     win.yaw = Math.atan2(-f[0], -f[2]);
   }
   win.open = true;
+  win.dist = 720;                       // bring it back to arm's length
   focusWindow(win);
 }
 // The home bar stays above ordinary windows, and the keyboard above everything.
@@ -90,17 +91,19 @@ function offsetIn(n, root) {
   return { x, y };
 }
 
-// Mark the hovered button in both eyes.
-let hovered = [];
-export function setHover(hit) {
+// Mark the buttons under the pointer or fingertips, in both eyes.
+let hovered = [], hoverKey = '';
+export function setHover(hits) {
+  const found = hits.filter(h => h?.el).map(h => [h.win, [...h.win.els[0].querySelectorAll('[data-act]')].indexOf(h.el)]);
+  const key = found.map(([win, i]) => win.id + i).join();
+  if (key === hoverKey) return;
+  hoverKey = key;
   hovered.forEach(e => e.classList.remove('hover'));
   hovered = [];
-  if (!hit?.el) return;
-  const i = [...hit.win.els[0].querySelectorAll('[data-act]')].indexOf(hit.el);
-  hit.win.els.forEach(root => {
+  for (const [win, i] of found) for (const root of win.els) {
     const e = root.querySelectorAll('[data-act]')[i];
     if (e) { e.classList.add('hover'); hovered.push(e); }
-  });
+  }
 }
 
 // `views` holds one CSS transform per eye (where that eye is and where it looks).
@@ -114,7 +117,11 @@ export function transformWindows(views, forward) {
     const model = `matrix3d(${m.map(v => v.toFixed(5)).join(',')})`;
     const inFront = d[0]*forward[0] + d[1]*forward[1] + d[2]*forward[2] > 0.2;
     win.els.forEach((el, eye) => {
+      const next = win.open ? `${inFront}|${win.z}|${views[eye]} ${model}` : 'closed';
+      if (el.drawn === next) return;           // unchanged: skip the work
+      el.drawn = next;
       el.style.display = win.open ? 'flex' : 'none';
+      if (!win.open) return;
       el.style.visibility = inFront ? '' : 'hidden';
       el.style.transform = `${views[eye]} ${model}`;
       el.style.zIndex = win.z;

@@ -27,7 +27,8 @@ import java.nio.charset.StandardCharsets;
 
 /** Shows the web app from inside the APK, with camera access. */
 public class MainActivity extends Activity {
-    private static final String HOST = "appassets.androidplatform.net";
+    // YouTube only plays inside apps that identify themselves as https://<application id>.
+    private static final String HOST = "com.sifat.xr";
     private static final int CAMERA = 1, FILE = 2;
     private WebView web;
     private ValueCallback<Uri[]> fileResult;
@@ -117,7 +118,8 @@ public class MainActivity extends Activity {
         String name = path.equals("/") ? "index.html" : path.substring(1);
         String type = name.endsWith(".js") ? "text/javascript"
                 : name.endsWith(".css") ? "text/css"
-                : name.endsWith(".html") ? "text/html" : "application/octet-stream";
+                : name.endsWith(".html") ? "text/html"
+                : name.endsWith(".jpg") ? "image/jpeg" : "application/octet-stream";
         try {
             return new WebResourceResponse(type, "utf-8", getAssets().open(name));
         } catch (IOException e) {

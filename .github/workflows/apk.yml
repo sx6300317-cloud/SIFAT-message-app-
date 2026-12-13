@@ -20,6 +20,13 @@ jobs:
         run: |
           mkdir -p android/app/src/main/assets
           cp -r index.html style.css js android/app/src/main/assets/
+      - name: Add the 360 photos (Poly Haven, CC0)
+        run: |
+          mkdir -p android/app/src/main/assets/worlds
+          for name in lilienstein lakeside meadow_2; do
+            curl -fsSL -A SifatXR-build -o "/tmp/$name.jpg" "https://dl.polyhaven.org/file/ph-assets/HDRIs/extra/Tonemapped%20JPG/$name.jpg"
+            convert "/tmp/$name.jpg" -resize '4096x2048!' -quality 82 "android/app/src/main/assets/worlds/$name.jpg"
+          done
       - name: Build
         run: gradle -p android assembleDebug --no-daemon
       - name: Publish download

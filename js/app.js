@@ -2,6 +2,8 @@ import { DEG, qMul, qAxis, qRotate, deviceQuaternion, dirFrom, anglesFrom, scree
 import { windows, initWindows, createWindow, btn, openWindow, focusWindow, pick, setHover, transformWindows } from './windows.js';
 import { createHandTracker } from './hands.js';
 import { createModelView } from './model.js';
+import { createTapDetector, TIPS } from './typing.js';
+import { WORLDS, loadPhoto, createWorld } from './world.js';
 
 const $ = s => document.querySelector(s);
 const store = {
@@ -51,7 +53,7 @@ function type(ch) {
 async function paste() {
   try {
     // Inside the Android app the browser clipboard is blocked, so the app hands the text over.
-    const t = location.hostname === 'appassets.androidplatform.net'
+    const t = location.hostname === 'com.sifat.xr'
       ? await (await fetch('/__clipboard')).text()
       : await navigator.clipboard.readText();
     if (focused && t) { fields[focused].value = t.trim(); drawFields(); }
@@ -63,9 +65,9 @@ const home = createWindow({ id: 'home', title: 'Home', w: 960, h: 138, pitch: -2
 const yt = createWindow({ id: 'yt', title: 'YouTube', w: 800, h: 590, pitch: 10*DEG, scale: .85 });
 const wiki = createWindow({ id: 'wiki', title: 'Search', w: 760, h: 600, pitch: 10*DEG, scale: .85 });
 const web = createWindow({ id: 'web', title: 'Web', w: 820, h: 620, pitch: 10*DEG, scale: .85 });
-const kb = createWindow({ id: 'kb', title: 'Keyboard', w: 820, h: 376, pitch: -20*DEG, scale: .75 });
+const kb = createWindow({ id: 'kb', title: 'Keyboard', w: 820, h: 376, pitch: -11*DEG, scale: .9 });
 const set = createWindow({ id: 'set', title: 'Settings', w: 640, h: 430, pitch: 4*DEG });
-const model3d = createWindow({ id: 'm3d', title: '3D model', w: 520, h: 130, pitch: -24*DEG, scale: .8 });
+const model3d = createWindow({ id: 'm3d', title: '3D model', w: 800, h: 130, pitch: -11*DEG, scale: .8 });
 const holo = { open: false, yaw: 0, pitch: 0, dist: 800, scale: 1, rx: 0.2, ry: 0, spin: true };
 
 const row = (...items) => { const d = document.createElement('div'); d.className = 'row'; d.append(...items); return d; };
@@ -97,7 +99,7 @@ function play(id, start = 0) {
     f.allow = 'autoplay; encrypted-media; fullscreen';
     f.referrerPolicy = 'strict-origin-when-cross-origin';
     if (stereo || i === 0) {
-      f.src = `${YT_ORIGIN}/embed/${id}?autoplay=1&playsinline=1&enablejsapi=1&rel=0&start=${Math.floor(start)}${i ? '&mute=1' : ''}`;
+      f.src = `${YT_ORIGIN}/embed/${id}?autoplay=1&playsinline=1&enablejsapi=1&rel=0&origin=${encodeURIComponent(location.origin)}&start=${Math.floor(start)}${i ? '&mute=1' : ''}`;
       f.onload = () => f.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: i }), YT_ORIGIN);
       ytFrames[i] = f;
     }
@@ -204,7 +206,7 @@ for (const b of set.bodies) {
 }
 
 /* 3D */
-for (const b of model3d.bodies) b.append(row(btn('Load .glb file', 'm3d-file'), btn('Spin', 'm3d-spin'), btn('Bring here', 'm3d-here'), btn('Reset', 'm3d-reset')));
+for (const b of model3d.bodies) b.append(row(btn('Load .glb file', 'm3d-file'), btn('Spin', 'm3d-spin'), btn('Bring here', 'm3d-here'), btn('Reset', 'm3d-reset'), btn('🌍 World', 'world')));
 let modelView = null, modelLoading = null;
 function needModel() {
   modelLoading ||= createModelView($('#gl')).then(v => modelView = v)
@@ -219,6 +221,30 @@ $('#file').addEventListener('change', async e => {
   catch { toast('Could not open that file. Use a .glb model.'); }
   finally { URL.revokeObjectURL(url); e.target.value = ''; }
 });
+
+/* ---------- another world around you ---------- */
+let world = null, worldAt = -1, worldBusy = false;
+async function nextWorld() {
+  if (worldBusy) return;
+  const next = worldAt + 1;
+  if (next >= WORLDS.length) {
+    worldAt = -1; stage.classList.remove('in-world');
+    return toast('Back in your room.');
+  }
+  worldBusy = true;
+  const first = worldAt < 0;
+  if (first) stage.classList.add('scanning');     // a visual effect; the room is not measured
+  toast(first ? 'Opening another world…' : 'Loading…', 20000);
+  try {
+    world ||= createWorld([...document.querySelectorAll('.world')]);
+    const [photo] = await Promise.all([loadPhoto(WORLDS[next].id), new Promise(r => setTimeout(r, first ? 2500 : 0))]);
+    world.setPhoto(photo);
+    worldAt = next;
+    stage.classList.add('in-world');
+    toast(WORLDS[next].name + '. Press 🌍 again for the next one. Do not walk while you are in it.', 6000);
+  } catch { toast('Could not load that world. Check your internet.'); }
+  finally { worldBusy = false; stage.classList.remove('scanning'); }
+}
 
 /* ---------- actions ---------- */
 function save() { store.set('settings', settings); applySettings(); }
@@ -255,6 +281,7 @@ function act(name, arg, win) {
       return type(arg === 'space' ? ' ' : arg === '⌫' ? 'Backspace' : shift ? arg.toUpperCase() : arg);
     }
     case 'peek': hidden = !hidden; stage.classList.toggle('peek', hidden); return;
+    case 'world': return nextWorld();
     case 'recenter': return recenter();
     case 'adjust': {
       const [k, d] = arg.split(':');
@@ -287,23 +314,28 @@ function hitHolo(ray) {
 }
 
 const drags = new Map();   // one entry per active pinch / press
-function press(id, x, y) {
+function startStretch(target) {
+  const pair = [...drags.values()].filter(d => d.target === target);
+  if (pair.length === 2) pair.forEach(d => Object.assign(d, { span: Math.hypot(pair[0].x - pair[1].x, pair[0].y - pair[1].y) || 1, base: target.scale }));
+}
+// `size` is how big the hand looks to the camera: smaller means farther away.
+function press(id, x, y, size = 0) {
   const ray = rayAt(x, y), hit = pick(ray), a = anglesFrom(ray);
   if (carry) { carry = null; return; }
+  const grab = target => drags.set(id, { target, x, y, size, size0: size, dist0: target.dist, dyaw: target.yaw - a.yaw, dpitch: target.pitch - a.pitch });
+  const held = [...drags.values()][0];
+  if (held) { grab(held.target); return startStretch(held.target); }   // second hand: stretch
   if (hit) {
     focusWindow(hit.win);
     if (hit.el) return act(hit.el.dataset.act, hit.el.dataset.arg, hit.win);
-    drags.set(id, { target: hit.win, x, y, dyaw: hit.win.yaw - a.yaw, dpitch: hit.win.pitch - a.pitch, onBar: hit.onBar });
-  } else if (hitHolo(ray)) {
-    drags.set(id, { target: holo, x, y, dyaw: holo.yaw - a.yaw, dpitch: holo.pitch - a.pitch });
-  } else return;
-  const same = [...drags.values()].filter(d => d.target === drags.get(id).target);
-  if (same.length === 2) same.forEach(d => Object.assign(d, { span: Math.hypot(same[0].x - same[1].x, same[0].y - same[1].y), base: d.target.scale }));
+    grab(hit.win);
+  } else if (hitHolo(ray)) grab(holo);
 }
-function move(id, x, y) {
+function move(id, x, y, size = 0) {
   const d = drags.get(id);
   if (!d) return;
   d.x = x; d.y = y;
+  if (size) d.size = d.size ? d.size + (size - d.size) * 0.35 : size;   // smooth out shaking
   const pair = [...drags.values()].filter(o => o.target === d.target);
   if (pair.length === 2 && d.span) {           // two hands: stretch to resize
     const span = Math.hypot(pair[0].x - pair[1].x, pair[0].y - pair[1].y);
@@ -313,6 +345,7 @@ function move(id, x, y) {
   const a = anglesFrom(rayAt(x, y));
   d.target.yaw = a.yaw + d.dyaw;
   d.target.pitch = Math.max(-1.3, Math.min(1.3, a.pitch + d.dpitch));
+  if (d.size && d.size0) d.target.dist = Math.max(350, Math.min(3000, d.dist0 * (d.size0 / d.size) ** 1.5));
 }
 function release(id) {
   const gone = drags.get(id);
@@ -321,7 +354,7 @@ function release(id) {
   for (const d of drags.values()) {          // the other hand carries on without a jump
     if (d.target !== gone.target) continue;
     const at = anglesFrom(rayAt(d.x, d.y));
-    Object.assign(d, { dyaw: d.target.yaw - at.yaw, dpitch: d.target.pitch - at.pitch, span: 0 });
+    Object.assign(d, { dyaw: d.target.yaw - at.yaw, dpitch: d.target.pitch - at.pitch, span: 0, size0: d.size, dist0: d.target.dist });
   }
 }
 
@@ -415,23 +448,54 @@ function videoToEye(p) {   // video pixels -> eye pixels, matching object-fit: c
   const s = Math.max(eyeW / vw, eyeH / vh);
   return { x: p.x * vw * s + (eyeW - vw * s) / 2, y: p.y * vh * s + (eyeH - vh * s) / 2 };
 }
-export function applyHands(hands) {
+const taps = createTapDetector();
+const smooth = new Map(), lastTap = new Map();
+let fingerHits = [];
+const keyUnder = p => { const h = pick(rayAt(p.x, p.y)); return h?.win === kb && h.el?.dataset.act === 'key' ? h : null; };
+export function applyHands(hands, now = performance.now()) {
   lastHands = hands;
   const seen = new Set();
+  const aspect = (videos[0].videoWidth || 4) / (videos[0].videoHeight || 3);
+
+  // Finger typing on the on-screen keyboard.
+  fingerHits = [];
+  if (kb.open) {
+    for (const t of taps(hands, now, aspect)) {
+      const hit = keyUnder(videoToEye(t));
+      if (hit) { lastTap.set(t.hand, now); act('key', hit.el.dataset.arg, kb); }
+    }
+    for (const h of hands) for (const i of TIPS) if (h.pts[i]) { const k = keyUnder(videoToEye(h.pts[i])); if (k) fingerHits.push(k); }
+  }
+
   for (const h of hands) {
-    const p = videoToEye(h), id = 'hand-' + h.key;
+    const id = 'hand-' + h.key;
     seen.add(id);
-    if (h.pinch && !wasPinched.has(id)) { wasPinched.add(id); press(id, p.x, p.y); }
-    else if (h.pinch) move(id, p.x, p.y);
+    const raw = videoToEye(h), old = smooth.get(id);
+    // Small shakes are smoothed away, fast movements follow at once.
+    const k = old ? Math.min(1, 0.35 + Math.hypot(raw.x - old.x, raw.y - old.y) / 40) : 1;
+    const p = old ? { x: old.x + (raw.x - old.x) * k, y: old.y + (raw.y - old.y) * k } : raw;
+    smooth.set(id, p);
+    let size = h.size || 0;
+    if (h.pts[17]) {
+      const d = (a, b) => Math.hypot((h.pts[a].x - h.pts[b].x) * aspect, h.pts[a].y - h.pts[b].y);
+      size = Math.max(d(0, 9), d(5, 17) * 1.3);
+    }
+    if (h.pinch && !wasPinched.has(id)) {
+      wasPinched.add(id);
+      // A finger that just typed must not also count as a click.
+      if (!(now - (lastTap.get(h.key) ?? -1e9) < 350 && keyUnder(p))) press(id, p.x, p.y, size);
+    }
+    else if (h.pinch) move(id, p.x, p.y, size);
     else { wasPinched.delete(id); release(id); }
   }
   for (const id of [...wasPinched]) if (!seen.has(id)) { wasPinched.delete(id); release(id); }
+  for (const id of smooth.keys()) if (!seen.has(id)) smooth.delete(id);
   for (const c of overlays) {
     const g = c.getContext('2d');
     g.clearRect(0, 0, c.width, c.height);
     for (const h of hands) {
       g.fillStyle = 'rgba(120,230,255,.8)';
-      for (const pt of h.pts) { const p = videoToEye(pt); g.beginPath(); g.arc(p.x, p.y, 2.5, 0, 7); g.fill(); }
+      h.pts.forEach((pt, i) => { const p = videoToEye(pt); g.beginPath(); g.arc(p.x, p.y, kb.open && TIPS.includes(i) ? 6 : 2.5, 0, 7); g.fill(); });
       const p = videoToEye(h);
       g.strokeStyle = h.pinch ? '#ffb347' : '#fff'; g.lineWidth = 3;
       g.beginPath(); g.arc(p.x, p.y, h.pinch ? 7 : 12, 0, 7); g.stroke();
@@ -481,22 +545,30 @@ function eyeView(eyeOffset) {
   return `translate(${eyeW / 2}px,${eyeH / 2}px) translate(-50%,-50%) translateZ(${focal}px) matrix3d(${m.map(v => v.toFixed(6)).join(',')})`;
 }
 
+let tick = 0, holoShown = false;
 function frame(now) {
   const base = sensorQ ? qMul(recenterQ, sensorQ) : [0, 0, 0, 1];
   q = qMul(qAxis(0, 1, 0, look.yaw), qMul(base, qAxis(1, 0, 0, look.pitch)));
   pollPad();
   if (detect) {
-    try { const hands = detect(now); if (hands) applyHands(hands); }
+    try { const hands = detect(now); if (hands) applyHands(hands, now); }
     catch { detect = null; toast('Hand tracking stopped. Controller still works.'); }
   }
   const p = aim();
   if (carry) Object.assign(carry, anglesFrom(rayAt(eyeW / 2, eyeH / 2)));
-  setHover(pick(lastHands.length ? rayAt(videoToEye(lastHands[0]).x, videoToEye(lastHands[0]).y) : rayAt(p.x, p.y)));
+  if (tick++ % 3 === 0) {
+    const at = lastHands.length ? videoToEye(lastHands[0]) : p;
+    setHover(fingerHits.length ? fingerHits : [pick(rayAt(at.x, at.y))]);
+  }
   cameras.forEach(el => el.style.perspective = focal + 'px');
   transformWindows([0, 1].map(i => eyeView(stereo ? (i ? 1 : -1) * settings.sep / 2 : 0)), qRotate(q, [0, 0, -1]));
   document.querySelectorAll('.reticle').forEach(r => r.style.transform = `translate(${p.x}px,${p.y}px)`);
   if (holo.spin && !drags.size) holo.ry += 0.008;
-  modelView?.render({ state: holo, boxes, width: stage.clientWidth, height: stage.clientHeight, eyeW, eyeH, focal, q, sep: settings.sep, dirFrom });
+  if (modelView && (holo.open || holoShown)) {   // one last draw after closing clears it
+    holoShown = holo.open;
+    modelView.render({ state: holo, boxes, width: stage.clientWidth, height: stage.clientHeight, eyeW, eyeH, focal, q, sep: settings.sep, dirFrom });
+  }
+  if (world && worldAt >= 0) world.render([[1, 0, 0], [0, 1, 0], [0, 0, 1]].map(v => qRotate(q, v)), eyeW, eyeH, focal, stereo ? 2 : 1);
   requestAnimationFrame(frame);
 }
 
@@ -527,7 +599,7 @@ async function start() {
   drawFields();
   requestAnimationFrame(frame);
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } });
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 960 }, height: { ideal: 540 }, frameRate: { ideal: 30 } } });
     for (const v of videos) { v.srcObject = stream; v.play().catch(() => {}); }
   } catch { return toast('Camera is blocked. Allow camera access, and open the page with https.', 8000); }
   toast('Loading hand tracking…', 15000);

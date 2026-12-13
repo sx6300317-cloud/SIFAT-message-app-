@@ -24,7 +24,13 @@ The camera only works on an `https` address, so use GitHub Pages:
 | Click | pinch thumb and finger | look at it, press |
 | Move a window | pinch it and drag | press its title bar, turn head, press again |
 | Resize | pinch it with both hands and stretch | **+** / **−** |
+| Nearer / farther | pinch and move your hand toward you or away | |
+| Type | flick one finger down over a key, or pinch it | look at the key, press |
 | Close | pinch **✕** | back button |
+
+**World:** open **3D** and press **🌍 World** to swap your room for a 360° photo. Press again for the next
+one, and after the last one your room returns. **👁 Peek** shows the room at any time. It does not map
+your room, so do not walk while you are in it. Photos from [Poly Haven](https://polyhaven.com) (CC0).
 
 **Full screen** is one view you can touch. Use it to set things up.
 

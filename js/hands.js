@@ -12,18 +12,32 @@ export async function createHandTracker(video) {
   let model;
   try { model = await make('GPU'); } catch { model = await make('CPU'); }
 
-  let lastTime = -1, lastRun = 0;
+  let lastTime = -1, lastRun = 0, cost = 0, before = [], nextId = 0;
   const pinched = {};
   return function detect(now) {
-    // About 20 times a second is enough and keeps the phone cooler.
-    if (now - lastRun < 50 || video.currentTime === lastTime || video.readyState < 2) return null;
+    // As often as the phone can manage, without starving the rest of the screen.
+    if (now - lastRun < Math.max(30, cost * 1.6) || video.currentTime === lastTime || video.readyState < 2) return null;
     lastRun = now; lastTime = video.currentTime;
+    const t0 = performance.now();
     const res = model.detectForVideo(video, now);
-    return res.landmarks.map((pts, i) => {
-      const key = res.handednesses?.[i]?.[0]?.categoryName || String(i);
-      return { key, pts, ...pinchState(pts, pinched, key) };
-    });
+    cost = performance.now() - t0;
+    before = matchHands(before, res.landmarks, () => 'h' + nextId++);
+    return before.map(({ key, pts }) => ({ key, pts, ...pinchState(pts, pinched, key) }));
   };
+}
+
+// Keep each hand's name from one picture to the next by following its wrist.
+export function matchHands(before, found, makeKey) {
+  const free = [...before];
+  return found.map(pts => {
+    let best = -1, near = 0.35;
+    free.forEach((h, i) => {
+      const d = Math.hypot(h.pts[0].x - pts[0].x, h.pts[0].y - pts[0].y);
+      if (d < near) { near = d; best = i; }
+    });
+    const key = best < 0 ? makeKey() : free.splice(best, 1)[0].key;
+    return { key, pts };
+  });
 }
 
 export function pinchState(pts, memory, key) {
