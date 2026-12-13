@@ -6,6 +6,8 @@ import { createTapDetector, TIPS } from './typing.js';
 import { WORLDS, loadPhoto, createWorld } from './world.js';
 import { drawHand } from './hand3d.js';
 import { winner, computerMove, shuffledPairs } from './games.js';
+import { poseOf, createMoves } from './moves.js';
+import { createEffects, createSound } from './effects.js';
 
 const $ = s => document.querySelector(s);
 const store = {
@@ -65,12 +67,13 @@ async function paste() {
 }
 
 /* ---------- windows ---------- */
-const home = createWindow({ id: 'home', title: 'Home', w: 1040, h: 138, pitch: -25*DEG, scale: .74, dist: 800, closable: false });
+const home = createWindow({ id: 'home', title: 'Home', w: 1180, h: 138, pitch: -25*DEG, scale: .66, dist: 800, closable: false });
 const yt = createWindow({ id: 'yt', title: 'YouTube', w: 800, h: 590, pitch: 10*DEG, scale: 1.05 });
 const wiki = createWindow({ id: 'wiki', title: 'Search', w: 760, h: 600, pitch: 10*DEG, scale: 1.05 });
 const web = createWindow({ id: 'web', title: 'Web', w: 820, h: 620, pitch: 10*DEG, scale: 1.05 });
 const chrome = createWindow({ id: 'chrome', title: 'Browser', w: 924, h: 728, pitch: 5*DEG, scale: .9 });
 const games = createWindow({ id: 'games', title: 'Games', w: 560, h: 640, pitch: 8*DEG, scale: 1 });
+const pw = createWindow({ id: 'powers', title: 'Powers', w: 620, h: 420, yaw: 34*DEG, pitch: 4*DEG, scale: .8 });
 const kb = createWindow({ id: 'kb', title: 'Keyboard', w: 820, h: 376, pitch: -15*DEG, scale: .72, dist: 560 });
 const set = createWindow({ id: 'set', title: 'Settings', w: 640, h: 430, pitch: 4*DEG, scale: 1.1 });
 const model3d = createWindow({ id: 'm3d', title: '3D model', w: 800, h: 130, pitch: -11*DEG, scale: .9, dist: 780 });
@@ -84,7 +87,7 @@ for (const b of home.bodies) b.append(row(
   btn('▶ YouTube', native ? 'browse' : 'open', native ? 'https://m.youtube.com' : 'yt'),
   btn('🔍 Search', 'open', 'wiki'),
   btn(native ? '🌐 Google' : '🌐 Web', native ? 'browse' : 'open', native ? 'https://www.google.com' : 'web'),
-  btn('🎮 Games', 'open', 'games'), btn('◈ 3D', 'open', 'm3d'), btn('⌨', 'open', 'kb'),
+  btn('🎮 Games', 'open', 'games'), btn('⚡ Powers', 'open', 'powers'), btn('◈ 3D', 'open', 'm3d'), btn('⌨', 'open', 'kb'),
   btn('👁 Peek', 'peek'), btn('⟳ Center', 'recenter'), btn('⚙', 'open', 'set')));
 
 /* Browser window: the page itself is drawn by Android on top of the empty area. */
@@ -317,6 +320,42 @@ async function nextWorld() {
   finally { worldBusy = false; stage.classList.remove('scanning'); }
 }
 
+/* ---------- powers: the hands cast energy ---------- */
+const sound = createSound(), effects = createEffects(sound);
+let moves = createMoves(), fxDrawn = false;
+const fxCanvases = [...document.querySelectorAll('.fx')];
+for (const b of pw.bodies) b.append(
+  text('☝ One finger: blue orb\n✌ Two fingers: red orb\nPush the hand forward to throw it.\n✊ Fist, punch forward: smash the wall\n🤲 Two open hands close together: charge, then push', 'note moves-help'),
+  row(btn('Blue', 'cast', 'blue'), btn('Red', 'cast', 'red'), btn('Beam', 'cast', 'beam'), btn('Smash', 'cast', 'punch')),
+  text('Show your hand to the camera.', 'title move-label'));
+const moveLabel = s => pw.bodies.forEach(b => { const el = b.querySelector('.move-label'); if (el.textContent !== s) el.textContent = s; });
+const pointAt = (x, y, dist) => rayAt(x, y).map(v => v * dist);
+function cast(type, x, y, from, level, now) {
+  const dir = rayAt(x, y);
+  if (type === 'punch') effects.punch(dir, now);
+  else if (type === 'beam') effects.beam(dir, from, level, now);
+  else effects.throwOrb(dir, from, type, now);
+}
+// hands: {key, x, y, size, pose, reach} in eye pixels
+function usePowers(list, now) {
+  const step = moves(list, now);
+  const near = 430;
+  effects.setHeld(
+    step.orbs.map(o => ({ color: o.color, pos: pointAt(o.x, o.y, near) })),
+    step.charge && { level: step.charge.level, pos: pointAt(step.charge.x, step.charge.y, near) });
+  for (const e of step.events) cast(e.type === 'throw' ? e.color : e.type, e.x, e.y, pointAt(e.x, e.y, near), e.level, now);
+  if (step.label) moveLabel(step.label);
+}
+function drawEffects(now) {
+  if (!effects.busy && !fxDrawn) return;
+  effects.update(now);
+  fxCanvases.forEach((c, i) => {
+    if (c.width !== eyeW || c.height !== eyeH) { c.width = eyeW; c.height = eyeH; }
+    effects.draw(c.getContext('2d'), now, q, eyeOffset(i), focal, eyeW, eyeH);
+  });
+  fxDrawn = effects.busy;
+}
+
 /* ---------- actions ---------- */
 function save() { store.set('settings', settings); applySettings(); }
 const byId = id => windows.find(w => w.id === id);
@@ -328,6 +367,7 @@ function closeWindow(win) {
   if (win === web) web.bodies.forEach(b => b.querySelector('.web-view').replaceChildren());
   if (win === model3d) { holo.open = false; $('#pick').hidden = true; }
   if (win === games) { game = ''; clearBubbles(); }
+  if (win === pw) { effects.clear(); moves = createMoves(); }
   if (win === chrome) { native?.close(); if (focused === 'page') focused = null; }
   if (win === kb && focused === 'page') focused = null;
 }
@@ -339,6 +379,7 @@ function act(name, arg, win) {
       if (target.open && arg === 'kb') return closeWindow(target);
       openWindow(target, q);
       if (arg === 'kb') kbPlaced = false;
+      if (arg === 'powers') target.yaw -= 32*DEG;     // beside the view, not in the way of it
       const field = { yt: 'yt', wiki: 'wiki', web: 'web' }[arg];
       if (field) { focused = field; openWindow(kb, q); kbPlaced = false; drawFields(); }
       if (arg === 'm3d') { holo.open = true; holo.yaw = target.yaw; holo.pitch = 0; needModel(); $('#pick').hidden = false; }
@@ -352,6 +393,10 @@ function act(name, arg, win) {
     case 'ttt': return playSquare(+arg);
     case 'mem': return flip(+arg);
     case 'bubble': return popBubble(+arg);
+    case 'cast': {       // buttons, for trying a move with the controller
+      const p = { x: eyeW / 2, y: eyeH * .42 };
+      return cast(arg, p.x, p.y, pointAt(p.x, eyeH * .7, 430), 1, performance.now());
+    }
     case 'bigger': win.scale = Math.min(3, win.scale * 1.15); return;
     case 'smaller': win.scale = Math.max(.3, win.scale / 1.15); return;
     case 'field': focused = arg; openWindow(kb, q); kbPlaced = false; return drawFields();
@@ -592,6 +637,14 @@ export function applyHands(hands, now = performance.now()) {
     for (const h of hands) for (const i of TIPS) if (h.pts[i]) { const k = keyUnder(videoToEye(h.pts[i])); if (k) fingerHits.push(k); }
   }
 
+  if (pw.open) {
+    usePowers(hands.map(h => {
+      const p = videoToEye(h), base = h.pts[9] ? videoToEye(h.pts[9]) : p, wrist = h.pts[0] ? videoToEye(h.pts[0]) : p;
+      h.pose = h.pose || poseOf(h.pts, aspect);
+      return { key: h.key, x: p.x, y: p.y, pose: h.pose, reach: Math.hypot(base.x - wrist.x, base.y - wrist.y) * 1.4 || undefined,
+        size: h.pts[9] ? Math.hypot((h.pts[9].x - h.pts[0].x) * aspect, h.pts[9].y - h.pts[0].y) : h.size };
+    }), now);
+  }
   for (const h of hands) {
     const id = 'hand-' + h.key;
     seen.add(id);
@@ -605,6 +658,9 @@ export function applyHands(hands, now = performance.now()) {
       const d = (a, b) => Math.hypot((h.pts[a].x - h.pts[b].x) * aspect, h.pts[a].y - h.pts[b].y);
       size = Math.max(d(0, 9), d(5, 17) * 1.3);
     }
+    // While casting, a fist or an orb pose must not grab windows.
+    const casting = pw.open && h.pose && h.pose !== 'none' && h.pose !== 'open' && !pick(rayAt(p.x, p.y))?.el;
+    if (casting) { wasPinched.delete(id); release(id); continue; }
     if (h.pinch && !wasPinched.has(id)) {
       wasPinched.add(id);
       // A finger that just typed must not also count as a click.
@@ -714,6 +770,7 @@ function frame(now) {
   cameras.forEach(el => el.style.perspective = focal + 'px');
   transformWindows([0, 1].map(i => eyeView(eyeOffset(i))), qRotate(q, [0, 0, -1]));
   if (native) placeBrowser();
+  drawEffects(now);
   document.querySelectorAll('.reticle').forEach(r => r.style.transform = `translate(${p.x}px,${p.y}px)`);
   if (holo.spin && !drags.size) holo.ry += 0.008;
   if (modelView && (holo.open || holoShown)) {   // one last draw after closing clears it

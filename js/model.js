@@ -15,8 +15,10 @@ export async function createModelView(canvas) {
   scene.add(holder);
   const camera = new THREE.PerspectiveCamera(70, 1, 1, 20000);
 
-  function show(object) {
+  let mixer = null, last = 0;
+  function show(object, clips = []) {
     holder.clear();
+    mixer = null;
     const box = new THREE.Box3().setFromObject(object);
     const size = box.getSize(new THREE.Vector3()).length() || 1;
     object.position.sub(box.getCenter(new THREE.Vector3()));
@@ -24,6 +26,7 @@ export async function createModelView(canvas) {
     fit.add(object);
     fit.scale.setScalar(320 / size);
     holder.add(fit);
+    if (clips.length) { mixer = new THREE.AnimationMixer(object); clips.forEach(c => mixer.clipAction(c).play()); }
   }
   // Built-in demo object: a wireframe energy core.
   const demo = new THREE.Group();
@@ -36,8 +39,11 @@ export async function createModelView(canvas) {
   show(demo);
 
   return {
-    load(url) { return new GLTFLoader().loadAsync(url).then(g => show(g.scene)); },
+    load(url) { return new GLTFLoader().loadAsync(url).then(g => show(g.scene, g.animations)); },
     render({ state, boxes, width, height, eyeW, eyeH, focal, q, sep, dirFrom }) {
+      const now = performance.now();
+      mixer?.update(Math.min(.1, (now - last) / 1000));
+      last = now;
       renderer.setSize(width, height, false);
       renderer.setScissorTest(false);
       renderer.clear();

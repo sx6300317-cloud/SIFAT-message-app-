@@ -47,7 +47,9 @@ video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cov
 .top { position: absolute; inset: 0; display: flex; pointer-events: none; }
 .half { position: relative; width: 50%; overflow: hidden; }
 .mono .half { width: 100%; }
-.hands { position: absolute; inset: 0; width: 100%; height: 100%; }
+.hands, .fx { position: absolute; inset: 0; width: 100%; height: 100%; }
+.moves-help { white-space: pre-line; line-height: 1.6; }
+.move-label { color: var(--cyan); font-size: 28px; }
 .reticle { position: absolute; left: -7px; top: -7px; width: 14px; height: 14px; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 6px #000; }
 .toast { position: absolute; left: 8%; right: 8%; bottom: 10px; padding: 4px 10px; border-radius: 10px; background: rgba(0, 0, 0, .75); font-size: 11px; text-align: center; opacity: 0; }
 .toast.show { opacity: 1; }
