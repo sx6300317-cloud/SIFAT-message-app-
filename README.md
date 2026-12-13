@@ -40,13 +40,13 @@ Pair the mini VR controller in your phone's Bluetooth settings. These controller
 bottom of the view. A real Bluetooth keyboard types straight into the selected box.
 Music/volume mode does not work: web pages cannot read those buttons.
 
-## YouTube and the web
-* Paste a video link and press **Go**. To search by words, add a free
-  [YouTube Data API key](https://console.cloud.google.com/apis/library/youtube.googleapis.com) in Settings.
-  The key is stored only on your phone. Never put it in this repository.
-* **Search** reads Wikipedia and works fully with hands and controller.
-* **Web** shows Google or a site inside a window. Many sites refuse this. In VR you can scroll the page
-  but not click links inside it; use **Open in Chrome** or full-screen mode for that.
+## YouTube and Google
+In the Android app, **▶ YouTube** and **🌐 Google** open a real browser window, so videos play and links
+work. Pinch to click, pinch and drag to scroll, **⌨ Type** to type into the page. Move or resize it by its
+title bar. (The website version cannot do this; there you paste a video link instead.)
+
+## Games
+**🎮 Games**: noughts and crosses, memory pairs, and bubbles you pop with your fingers.
 
 ## 3D models
 Open **3D**, tap **📁 Model** on the phone screen and choose a `.glb` file (without Draco compression).

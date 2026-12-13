@@ -13,13 +13,17 @@ export async function createHandTracker(video) {
   try { model = await make('GPU'); } catch { model = await make('CPU'); }
 
   let lastTime = -1, lastRun = 0, cost = 0, before = [], nextId = 0;
+  const small = document.createElement('canvas'), draw = small.getContext('2d');
   const pinched = {};
   return function detect(now) {
     // As often as the phone can manage, without starving the rest of the screen.
     if (now - lastRun < Math.max(30, cost * 1.6) || video.currentTime === lastTime || video.readyState < 2) return null;
     lastRun = now; lastTime = video.currentTime;
     const t0 = performance.now();
-    const res = model.detectForVideo(video, now);
+    small.width = 384;
+    small.height = Math.round(384 * (video.videoHeight || 3) / (video.videoWidth || 4));
+    draw.drawImage(video, 0, 0, small.width, small.height);
+    const res = model.detectForVideo(small, now);
     cost = performance.now() - t0;
     before = matchHands(before, res.landmarks, () => 'h' + nextId++);
     return before.map(({ key, pts }) => ({ key, pts, ...pinchState(pts, pinched, key) }));

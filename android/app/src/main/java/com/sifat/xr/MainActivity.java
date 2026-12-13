@@ -10,16 +10,19 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -31,6 +34,7 @@ public class MainActivity extends Activity {
     private static final String HOST = "com.sifat.xr";
     private static final int CAMERA = 1, FILE = 2;
     private WebView web;
+    private BrowserLayer browser;
     private ValueCallback<Uri[]> fileResult;
 
     @Override
@@ -38,7 +42,13 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         web = new WebView(this);
-        setContentView(web);
+        browser = new BrowserLayer(this);
+        FrameLayout root = new FrameLayout(this);
+        root.addView(web, new FrameLayout.LayoutParams(-1, -1));
+        root.addView(browser, new FrameLayout.LayoutParams(-1, -1));
+        setContentView(root);
+        // Only our own page is ever loaded in `web`, so only it can use this.
+        web.addJavascriptInterface(new Bridge(), "SifatBrowser");
 
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -102,6 +112,27 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** What the app's page may ask the real browser to do. */
+    private class Bridge {
+        @JavascriptInterface
+        public void open(String url) { runOnUiThread(() -> browser.open(url)); }
+
+        @JavascriptInterface
+        public void close() { runOnUiThread(() -> browser.close()); }
+
+        @JavascriptInterface
+        public void place(String json) { runOnUiThread(() -> browser.place(json)); }
+
+        @JavascriptInterface
+        public void touch(String phase, float u, float v) { runOnUiThread(() -> browser.touch(phase, u, v)); }
+
+        @JavascriptInterface
+        public void type(String key) { runOnUiThread(() -> browser.type(key)); }
+
+        @JavascriptInterface
+        public void command(String name) { runOnUiThread(() -> browser.command(name)); }
+    }
+
     private void open() {
         web.loadUrl("https://" + HOST + "/index.html");
     }
@@ -146,9 +177,22 @@ public class MainActivity extends Activity {
         // Some mini controllers send "button A/B" keys that web pages never see.
         int code = event.getKeyCode();
         if (code == KeyEvent.KEYCODE_BUTTON_A || code == KeyEvent.KEYCODE_DPAD_CENTER) {
-            return super.dispatchKeyEvent(new KeyEvent(event.getAction(), KeyEvent.KEYCODE_ENTER));
+            return web.dispatchKeyEvent(new KeyEvent(event.getAction(), KeyEvent.KEYCODE_ENTER));
         }
-        return super.dispatchKeyEvent(event);
+        // Controller and Bluetooth keyboard always talk to the app, even while the browser has focus.
+        if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_VOLUME_UP
+                || code == KeyEvent.KEYCODE_VOLUME_DOWN) {
+            return super.dispatchKeyEvent(event);
+        }
+        return web.dispatchKeyEvent(event);
+    }
+
+    @Override
+    public boolean dispatchGenericMotionEvent(MotionEvent event) {
+        if ((event.getSource() & android.view.InputDevice.SOURCE_JOYSTICK) == android.view.InputDevice.SOURCE_JOYSTICK) {
+            return web.dispatchGenericMotionEvent(event);
+        }
+        return super.dispatchGenericMotionEvent(event);
     }
 
     @Override
@@ -165,16 +209,19 @@ public class MainActivity extends Activity {
     protected void onPause() {
         super.onPause();
         web.onPause();
+        browser.pause();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         web.onResume();
+        browser.resume();
     }
 
     @Override
     protected void onDestroy() {
+        browser.destroy();
         web.destroy();
         super.onDestroy();
     }

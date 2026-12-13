@@ -1,18 +1,21 @@
-import { DEG, qMul, qAxis, qRotate, deviceQuaternion, dirFrom, anglesFrom, screenRay, youtubeId, webUrl } from './math.js';
-import { windows, initWindows, createWindow, btn, openWindow, focusWindow, pick, setHover, transformWindows } from './windows.js';
+import { DEG, qMul, qAxis, qRotate, deviceQuaternion, dirFrom, anglesFrom, screenRay, youtubeId, webUrl, windowBox } from './math.js';
+import { windows, initWindows, createWindow, btn, openWindow, focusWindow, pick, setHover, transformWindows, rank } from './windows.js';
 import { createHandTracker } from './hands.js';
 import { createModelView } from './model.js';
 import { createTapDetector, TIPS } from './typing.js';
 import { WORLDS, loadPhoto, createWorld } from './world.js';
+import { drawHand } from './hand3d.js';
+import { winner, computerMove, shuffledPairs } from './games.js';
 
 const $ = s => document.querySelector(s);
 const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem('xr.' + k)) ?? d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem('xr.' + k, JSON.stringify(v)); } catch { /* private mode */ } },
 };
-const settings = { fov: 68, sep: 40, opacity: 0.92, key: '', ...store.get('settings', {}) };
+const settings = { fov: 68, sep: 64, opacity: 0.92, key: '', ...store.get('settings', {}) };
 
 const stage = $('#stage');
+const native = window.SifatBrowser || null;     // the real browser inside the Android app
 const eyesEl = [...document.querySelectorAll('.eye')];
 const videos = [...document.querySelectorAll('video')];
 const cameras = [...document.querySelectorAll('.camera')];
@@ -43,6 +46,7 @@ function drawFields() {
   }
 }
 function type(ch) {
+  if (focused === 'page') return native.type(ch);
   if (!focused) return;
   const f = fields[focused];
   if (ch === 'Backspace') f.value = f.value.slice(0, -1);
@@ -61,13 +65,15 @@ async function paste() {
 }
 
 /* ---------- windows ---------- */
-const home = createWindow({ id: 'home', title: 'Home', w: 960, h: 138, pitch: -25*DEG, scale: .8, closable: false });
-const yt = createWindow({ id: 'yt', title: 'YouTube', w: 800, h: 590, pitch: 10*DEG, scale: .85 });
-const wiki = createWindow({ id: 'wiki', title: 'Search', w: 760, h: 600, pitch: 10*DEG, scale: .85 });
-const web = createWindow({ id: 'web', title: 'Web', w: 820, h: 620, pitch: 10*DEG, scale: .85 });
-const kb = createWindow({ id: 'kb', title: 'Keyboard', w: 820, h: 376, pitch: -11*DEG, scale: .9 });
-const set = createWindow({ id: 'set', title: 'Settings', w: 640, h: 430, pitch: 4*DEG });
-const model3d = createWindow({ id: 'm3d', title: '3D model', w: 800, h: 130, pitch: -11*DEG, scale: .8 });
+const home = createWindow({ id: 'home', title: 'Home', w: 1040, h: 138, pitch: -25*DEG, scale: .74, dist: 800, closable: false });
+const yt = createWindow({ id: 'yt', title: 'YouTube', w: 800, h: 590, pitch: 10*DEG, scale: 1.05 });
+const wiki = createWindow({ id: 'wiki', title: 'Search', w: 760, h: 600, pitch: 10*DEG, scale: 1.05 });
+const web = createWindow({ id: 'web', title: 'Web', w: 820, h: 620, pitch: 10*DEG, scale: 1.05 });
+const chrome = createWindow({ id: 'chrome', title: 'Browser', w: 924, h: 728, pitch: 5*DEG, scale: .9 });
+const games = createWindow({ id: 'games', title: 'Games', w: 560, h: 640, pitch: 8*DEG, scale: 1 });
+const kb = createWindow({ id: 'kb', title: 'Keyboard', w: 820, h: 376, pitch: -15*DEG, scale: .72, dist: 560 });
+const set = createWindow({ id: 'set', title: 'Settings', w: 640, h: 430, pitch: 4*DEG, scale: 1.1 });
+const model3d = createWindow({ id: 'm3d', title: '3D model', w: 800, h: 130, pitch: -11*DEG, scale: .9, dist: 780 });
 const holo = { open: false, yaw: 0, pitch: 0, dist: 800, scale: 1, rx: 0.2, ry: 0, spin: true };
 
 const row = (...items) => { const d = document.createElement('div'); d.className = 'row'; d.append(...items); return d; };
@@ -75,8 +81,73 @@ const box = cls => { const d = document.createElement('div'); d.className = cls;
 const text = (s, cls = 'note') => { const d = box(cls); d.textContent = s; return d; };
 
 for (const b of home.bodies) b.append(row(
-  btn('▶ YouTube', 'open', 'yt'), btn('🔍 Search', 'open', 'wiki'), btn('🌐 Web', 'open', 'web'),
-  btn('◈ 3D', 'open', 'm3d'), btn('⌨', 'open', 'kb'), btn('👁 Peek', 'peek'), btn('⟳ Center', 'recenter'), btn('⚙', 'open', 'set')));
+  btn('▶ YouTube', native ? 'browse' : 'open', native ? 'https://m.youtube.com' : 'yt'),
+  btn('🔍 Search', 'open', 'wiki'),
+  btn(native ? '🌐 Google' : '🌐 Web', native ? 'browse' : 'open', native ? 'https://www.google.com' : 'web'),
+  btn('🎮 Games', 'open', 'games'), btn('◈ 3D', 'open', 'm3d'), btn('⌨', 'open', 'kb'),
+  btn('👁 Peek', 'peek'), btn('⟳ Center', 'recenter'), btn('⚙', 'open', 'set')));
+
+/* Browser window: the page itself is drawn by Android on top of the empty area. */
+for (const b of chrome.bodies) {
+  b.append(row(btn('◀ Back', 'page-cmd', 'back'), btn('⟳', 'page-cmd', 'reload'), btn('▶ YouTube', 'browse', 'https://m.youtube.com'),
+    btn('G Google', 'browse', 'https://www.google.com'), btn('▲', 'page-cmd', 'up'), btn('▼', 'page-cmd', 'down'), btn('⌨ Type', 'page-type')),
+    box('page-area'));
+}
+
+/* ---------- games ---------- */
+for (const b of games.bodies) b.append(row(btn('✕ O', 'game', 'ttt'), btn('🃏 Memory', 'game', 'mem'), btn('🫧 Bubbles', 'game', 'bubbles')),
+  box('game-board'), text('Pick a game.', 'note game-note'));
+let game = '', ttt = [], cards = [], shown = [], matched = new Set(), score = 0, waiting = 0;
+const bubbles = Array.from({ length: 6 }, (_, i) => {
+  const win = createWindow({ id: 'bubble' + i, title: '', w: 160, h: 160, bar: false });
+  win.toy = true;
+  for (const b of win.bodies) b.append(btn('🫧', 'bubble', i, 'bubble-btn'));
+  return win;
+});
+function placeBubble(win) {          // somewhere in front, near or far
+  const ahead = anglesFrom(qRotate(q, [0, 0, -1]));
+  Object.assign(win, { yaw: ahead.yaw + (Math.random() - .5) * 1.1, pitch: (Math.random() - .35) * .7, dist: 430 + Math.random() * 420 });
+}
+const say = msg => games.bodies.forEach(b => b.querySelector('.game-note').textContent = msg);
+function board(cols, labels, act) {
+  for (const b of games.bodies) {
+    const grid = b.querySelector('.game-board');
+    grid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+    grid.replaceChildren(...labels.map((l, i) => btn(l, act, i, 'cell')));
+  }
+}
+const clearBubbles = () => bubbles.forEach(w => w.open = false);
+function startGame(name) {
+  game = name; clearTimeout(waiting); waiting = 0; clearBubbles();
+  if (name === 'ttt') { ttt = Array(9).fill(''); board(3, ttt, 'ttt'); say('You are X. Pinch a square.'); }
+  if (name === 'mem') { cards = shuffledPairs(['🍎', '🚀', '🐟', '⭐', '🎈', '🌙']); shown = []; matched = new Set(); board(3, cards.map(() => '?'), 'mem'); say('Find the pairs.'); }
+  if (name === 'bubbles') {
+    score = 0; board(1, [], 'bubble'); say('Touch the bubbles with a finger. Score: 0');
+    for (const w of bubbles) { openWindow(w); placeBubble(w); }
+  }
+}
+function playSquare(i) {
+  if (ttt[i] || winner(ttt)) return;
+  ttt[i] = 'X';
+  if (!winner(ttt)) ttt[computerMove(ttt)] = 'O';
+  board(3, ttt, 'ttt');
+  const end = winner(ttt);
+  say(end === 'X' ? 'You win! Press ✕ O to play again.' : end === 'O' ? 'Computer wins. Press ✕ O to try again.' : end ? 'Draw. Press ✕ O to play again.' : 'Your turn.');
+}
+function flip(i) {
+  if (waiting || shown.includes(i) || matched.has(i)) return;
+  shown.push(i);
+  const draw = () => board(3, cards.map((c, n) => shown.includes(n) || matched.has(n) ? c : '?'), 'mem');
+  draw();
+  if (shown.length < 2) return;
+  const [x, y] = shown;
+  if (cards[x] === cards[y]) { matched.add(x).add(y); shown = []; say(matched.size === cards.length ? 'All pairs found!' : 'A pair!'); }
+  else waiting = setTimeout(() => { waiting = 0; shown = []; draw(); }, 900);
+}
+function popBubble(i) {
+  if (!bubbles[i].open) return;
+  score++; placeBubble(bubbles[i]); say('Touch the bubbles with a finger. Score: ' + score);
+}
 
 /* YouTube: two players (one per eye); the right one is muted and kept in step with the left. */
 const YT_ORIGIN = 'https://www.youtube-nocookie.com';
@@ -156,7 +227,7 @@ async function wikiSearch(term) {
 async function wikiOpen(title) {
   fill(() => [text('Loading…')]);
   try {
-    const d = await (await fetch(`${WIKI}&prop=extracts|pageimages&explaintext=1&pithumbsize=600&titles=${encodeURIComponent(title)}`)).json();
+    const d = await (await fetch(`${WIKI}&prop=extracts|pageimages&explaintext=1&pithumbsize=1200&titles=${encodeURIComponent(title)}`)).json();
     const page = Object.values(d.query.pages)[0];
     fill(() => {
       const out = [text(page.title, 'title')];
@@ -256,6 +327,9 @@ function closeWindow(win) {
   if (win === web) webAddress = '';
   if (win === web) web.bodies.forEach(b => b.querySelector('.web-view').replaceChildren());
   if (win === model3d) { holo.open = false; $('#pick').hidden = true; }
+  if (win === games) { game = ''; clearBubbles(); }
+  if (win === chrome) { native?.close(); if (focused === 'page') focused = null; }
+  if (win === kb && focused === 'page') focused = null;
 }
 function act(name, arg, win) {
   if (win) focusWindow(win);
@@ -264,20 +338,28 @@ function act(name, arg, win) {
       const target = byId(arg);
       if (target.open && arg === 'kb') return closeWindow(target);
       openWindow(target, q);
+      if (arg === 'kb') kbPlaced = false;
       const field = { yt: 'yt', wiki: 'wiki', web: 'web' }[arg];
-      if (field) { focused = field; openWindow(kb, q); drawFields(); }
+      if (field) { focused = field; openWindow(kb, q); kbPlaced = false; drawFields(); }
       if (arg === 'm3d') { holo.open = true; holo.yaw = target.yaw; holo.pitch = 0; needModel(); $('#pick').hidden = false; }
       return;
     }
     case 'close': return closeWindow(win);
+    case 'browse': openWindow(chrome, q); return native.open(arg);
+    case 'page-cmd': return native.command(arg);
+    case 'page-type': focused = 'page'; openWindow(kb, q); kbPlaced = false; return drawFields();
+    case 'game': return startGame(arg);
+    case 'ttt': return playSquare(+arg);
+    case 'mem': return flip(+arg);
+    case 'bubble': return popBubble(+arg);
     case 'bigger': win.scale = Math.min(3, win.scale * 1.15); return;
     case 'smaller': win.scale = Math.max(.3, win.scale / 1.15); return;
-    case 'field': focused = arg; openWindow(kb, q); return drawFields();
+    case 'field': focused = arg; openWindow(kb, q); kbPlaced = false; return drawFields();
     case 'paste': focused = arg; return paste();
     case 'go': closeWindow(kb); return fields[arg].go(fields[arg].value);
     case 'key': {
       if (arg === '⇧') { shift = !shift; document.querySelectorAll('.key').forEach(k => { if (k.dataset.arg.length === 1) k.textContent = shift ? k.dataset.arg.toUpperCase() : k.dataset.arg; }); return; }
-      if (arg === 'Enter') { type('Enter'); return closeWindow(kb); }
+      if (arg === 'Enter') { const page = focused === 'page'; type('Enter'); return page ? undefined : closeWindow(kb); }
       return type(arg === 'space' ? ' ' : arg === '⌫' ? 'Backspace' : shift ? arg.toUpperCase() : arg);
     }
     case 'peek': hidden = !hidden; stage.classList.toggle('peek', hidden); return;
@@ -314,6 +396,18 @@ function hitHolo(ray) {
 }
 
 const drags = new Map();   // one entry per active pinch / press
+// Where on the web page a hit on the browser window lands (0..1), or null outside the page.
+function pageArea() {
+  const el = chrome.els[0].querySelector('.page-area');
+  let x = 0, y = 0;
+  for (let n = el; n && n !== chrome.els[0]; n = n.offsetParent) { x += n.offsetLeft; y += n.offsetTop; }
+  return { x, y, w: el.offsetWidth, h: el.offsetHeight };
+}
+function onPage(hit) {
+  if (!native || hit?.win !== chrome || hit.el) return null;
+  const a = pageArea(), u = (hit.x - a.x) / a.w, v = (hit.y - a.y) / a.h;
+  return u >= 0 && u <= 1 && v >= 0 && v <= 1 ? { u, v } : null;
+}
 function startStretch(target) {
   const pair = [...drags.values()].filter(d => d.target === target);
   if (pair.length === 2) pair.forEach(d => Object.assign(d, { span: Math.hypot(pair[0].x - pair[1].x, pair[0].y - pair[1].y) || 1, base: target.scale }));
@@ -323,17 +417,24 @@ function press(id, x, y, size = 0) {
   const ray = rayAt(x, y), hit = pick(ray), a = anglesFrom(ray);
   if (carry) { carry = null; return; }
   const grab = target => drags.set(id, { target, x, y, size, size0: size, dist0: target.dist, dyaw: target.yaw - a.yaw, dpitch: target.pitch - a.pitch });
-  const held = [...drags.values()][0];
+  const held = [...drags.values()].find(d => !d.page);
   if (held) { grab(held.target); return startStretch(held.target); }   // second hand: stretch
   if (hit) {
     focusWindow(hit.win);
     if (hit.el) return act(hit.el.dataset.act, hit.el.dataset.arg, hit.win);
+    const at = onPage(hit);
+    if (at) { drags.set(id, { page: true, ...at }); return native.touch('down', at.u, at.v); }
     grab(hit.win);
   } else if (hitHolo(ray)) grab(holo);
 }
 function move(id, x, y, size = 0) {
   const d = drags.get(id);
   if (!d) return;
+  if (d.page) {
+    const at = onPage(pick(rayAt(x, y)));
+    if (at) { Object.assign(d, at); native.touch('move', at.u, at.v); }
+    return;
+  }
   d.x = x; d.y = y;
   if (size) d.size = d.size ? d.size + (size - d.size) * 0.35 : size;   // smooth out shaking
   const pair = [...drags.values()].filter(o => o.target === d.target);
@@ -345,12 +446,13 @@ function move(id, x, y, size = 0) {
   const a = anglesFrom(rayAt(x, y));
   d.target.yaw = a.yaw + d.dyaw;
   d.target.pitch = Math.max(-1.3, Math.min(1.3, a.pitch + d.dpitch));
-  if (d.size && d.size0) d.target.dist = Math.max(350, Math.min(3000, d.dist0 * (d.size0 / d.size) ** 1.5));
+  if (d.size && d.size0) d.target.dist = Math.max(350, Math.min(3000, d.dist0 * (d.size0 / d.size) ** 2));
 }
 function release(id) {
   const gone = drags.get(id);
   if (!gone) return;
   drags.delete(id);
+  if (gone.page) return native.touch('up', gone.u, gone.v);
   for (const d of drags.values()) {          // the other hand carries on without a jump
     if (d.target !== gone.target) continue;
     const at = anglesFrom(rayAt(d.x, d.y));
@@ -364,13 +466,15 @@ function select() {
   if (carry) { carry = null; return; }
   const p = aim(), ray = rayAt(p.x, p.y), hit = pick(ray);
   if (hit?.el) return act(hit.el.dataset.act, hit.el.dataset.arg, hit.win);
+  const at = onPage(hit);
+  if (at) { native.touch('down', at.u, at.v); return native.touch('up', at.u, at.v); }
   if (hit?.onBar) { focusWindow(hit.win); carry = hit.win; toast('Turn your head to move it. Press again to drop.'); }
   else if (hit) focusWindow(hit.win);
   else if (hitHolo(ray)) carry = holo;
 }
 function back() {
   if (carry) { carry = null; return; }
-  const top = windows.filter(w => w.open && w !== home).sort((a, b) => b.z - a.z)[0];
+  const top = windows.filter(w => w.open && !w.toy && w !== home).sort((a, b) => b.z - a.z)[0];
   if (top) closeWindow(top);
 }
 
@@ -379,6 +483,7 @@ addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey) return;
   const nav = { ArrowLeft: [-12, 0], ArrowRight: [12, 0], ArrowUp: [0, -12], ArrowDown: [0, 12] }[e.key];
   if (nav) { cursor.x += nav[0]; cursor.y += nav[1]; clampCursor(); }
+  else if (focused === 'page' && (e.key.length === 1 || e.key === 'Backspace' || e.key === 'Enter')) type(e.key);
   else if (focused && (e.key.length === 1 || e.key === 'Backspace')) type(e.key);
   else if (e.key === 'Enter') {
     if (focused && fields[focused].value) { type('Enter'); focused = null; closeWindow(kb); drawFields(); }
@@ -451,11 +556,31 @@ function videoToEye(p) {   // video pixels -> eye pixels, matching object-fit: c
 const taps = createTapDetector();
 const smooth = new Map(), lastTap = new Map();
 let fingerHits = [];
+let kbPlaced = false, handsSeen = 0;
+// Put the keyboard just under the hands, once, then leave it still so it can be typed on.
+function placeKeyboard(hands, now) {
+  if (now - handsSeen > 2000) kbPlaced = false;
+  if (hands.length) handsSeen = now;
+  if (kbPlaced || !kb.open || !hands.length || hands.some(h => h.pinch)) return;
+  const pts = hands.map(videoToEye);
+  const x = pts.reduce((s, p) => s + p.x, 0) / pts.length, y = pts.reduce((s, p) => s + p.y, 0) / pts.length;
+  const a = anglesFrom(rayAt(x, Math.min(eyeH * .78, y + eyeH * .1)));
+  Object.assign(kb, { yaw: a.yaw, pitch: Math.max(-.7, Math.min(.15, a.pitch)), dist: kb.rest });
+  focusWindow(kb);
+  kbPlaced = true;
+}
 const keyUnder = p => { const h = pick(rayAt(p.x, p.y)); return h?.win === kb && h.el?.dataset.act === 'key' ? h : null; };
 export function applyHands(hands, now = performance.now()) {
   lastHands = hands;
   const seen = new Set();
   const aspect = (videos[0].videoWidth || 4) / (videos[0].videoHeight || 3);
+
+  placeKeyboard(hands, now);
+  if (game === 'bubbles') for (const h of hands) for (const i of TIPS) {
+    if (!h.pts[i]) continue;
+    const at = videoToEye(h.pts[i]), hit = pick(rayAt(at.x, at.y));
+    if (hit?.win.toy) popBubble(+hit.win.id.slice(6));
+  }
 
   // Finger typing on the on-screen keyboard.
   fingerHits = [];
@@ -472,7 +597,7 @@ export function applyHands(hands, now = performance.now()) {
     seen.add(id);
     const raw = videoToEye(h), old = smooth.get(id);
     // Small shakes are smoothed away, fast movements follow at once.
-    const k = old ? Math.min(1, 0.35 + Math.hypot(raw.x - old.x, raw.y - old.y) / 40) : 1;
+    const k = old ? Math.min(1, 0.45 + Math.hypot(raw.x - old.x, raw.y - old.y) / 30) : 1;
     const p = old ? { x: old.x + (raw.x - old.x) * k, y: old.y + (raw.y - old.y) * k } : raw;
     smooth.set(id, p);
     let size = h.size || 0;
@@ -490,17 +615,18 @@ export function applyHands(hands, now = performance.now()) {
   }
   for (const id of [...wasPinched]) if (!seen.has(id)) { wasPinched.delete(id); release(id); }
   for (const id of smooth.keys()) if (!seen.has(id)) smooth.delete(id);
-  for (const c of overlays) {
+  overlays.forEach((c, eye) => {
     const g = c.getContext('2d');
     g.clearRect(0, 0, c.width, c.height);
     for (const h of hands) {
-      g.fillStyle = 'rgba(120,230,255,.8)';
-      h.pts.forEach((pt, i) => { const p = videoToEye(pt); g.beginPath(); g.arc(p.x, p.y, kb.open && TIPS.includes(i) ? 6 : 2.5, 0, 7); g.fill(); });
-      const p = videoToEye(h);
-      g.strokeStyle = h.pinch ? '#ffb347' : '#fff'; g.lineWidth = 3;
-      g.beginPath(); g.arc(p.x, p.y, h.pinch ? 7 : 12, 0, 7); g.stroke();
+      if (h.pts.length < 21) continue;
+      const pts = h.pts.map(videoToEye);
+      // Shift the glove a little per eye so it sits at the hand's real distance.
+      const far = Math.max(280, Math.min(1500, 120 / (Math.hypot((h.pts[9].x - h.pts[0].x) * aspect, h.pts[9].y - h.pts[0].y) || .2)));
+      const shift = stereo ? (eye ? -1 : 1) * focal * settings.sep / 2 / far * .5 : 0;
+      drawHand(g, pts.map(p => ({ x: p.x + shift, y: p.y })), h.pts.map(p => p.z), h.pinch);
     }
-  }
+  });
 }
 
 /* ---------- head, layout, loop ---------- */
@@ -545,7 +671,32 @@ function eyeView(eyeOffset) {
   return `translate(${eyeW / 2}px,${eyeH / 2}px) translate(-50%,-50%) translateZ(${focal}px) matrix3d(${m.map(v => v.toFixed(6)).join(',')})`;
 }
 
-let tick = 0, holoShown = false;
+let tick = 0, holoShown = false, placed = '';
+const eyeOffset = i => stereo ? (i ? 1 : -1) * settings.sep / 2 : 0;
+function placeBrowser() {
+  const W = stage.clientWidth, H = stage.clientHeight;
+  let msg = { visible: false, eyes: [] };
+  if (chrome.open && !hidden) {
+    const area = pageArea();
+    const eyes = boxes.map((o, i) => {
+      const frac = b => [(b.x + o.x) / W, (b.y + o.y) / H, b.w / W, b.h / H].map(v => +v.toFixed(4));
+      const box = windowBox(chrome, area.x, area.y, area.w, area.h, q, eyeOffset(i), focal, eyeW, eyeH);
+      // Windows nearer than the browser must stay on top of the page.
+      const cover = windows.filter(w => w.open && w !== chrome && rank(w) > rank(chrome))
+        .map(w => windowBox(w, 0, 0, w.w, w.h, q, eyeOffset(i), focal, eyeW, eyeH)).filter(Boolean).map(frac);
+      return box && { box: frac(box), lens: frac({ x: 0, y: 0, w: eyeW, h: eyeH }), cover };
+    });
+    if (eyes.every(Boolean)) {
+      const at = lastHands.length ? videoToEye(lastHands[0]) : aim();
+      const over = onPage(pick(rayAt(at.x, at.y)));
+      msg = { visible: true, eyes, dot: over ? [+over.u.toFixed(3), +over.v.toFixed(3)] : null };
+    }
+  }
+  const next = JSON.stringify(msg);
+  // Keep sending while two eyes are shown, so the right eye's copy stays live.
+  if (next !== placed || (msg.visible && msg.eyes.length === 2)) native.place(next);
+  placed = next;
+}
 function frame(now) {
   const base = sensorQ ? qMul(recenterQ, sensorQ) : [0, 0, 0, 1];
   q = qMul(qAxis(0, 1, 0, look.yaw), qMul(base, qAxis(1, 0, 0, look.pitch)));
@@ -561,7 +712,8 @@ function frame(now) {
     setHover(fingerHits.length ? fingerHits : [pick(rayAt(at.x, at.y))]);
   }
   cameras.forEach(el => el.style.perspective = focal + 'px');
-  transformWindows([0, 1].map(i => eyeView(stereo ? (i ? 1 : -1) * settings.sep / 2 : 0)), qRotate(q, [0, 0, -1]));
+  transformWindows([0, 1].map(i => eyeView(eyeOffset(i))), qRotate(q, [0, 0, -1]));
+  if (native) placeBrowser();
   document.querySelectorAll('.reticle').forEach(r => r.style.transform = `translate(${p.x}px,${p.y}px)`);
   if (holo.spin && !drags.size) holo.ry += 0.008;
   if (modelView && (holo.open || holoShown)) {   // one last draw after closing clears it
@@ -599,8 +751,10 @@ async function start() {
   drawFields();
   requestAnimationFrame(frame);
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 960 }, height: { ideal: 540 }, frameRate: { ideal: 30 } } });
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } } });
     for (const v of videos) { v.srcObject = stream; v.play().catch(() => {}); }
+    // Keep the room in focus, on phones that allow asking for it.
+    stream.getVideoTracks()[0].applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
   } catch { return toast('Camera is blocked. Allow camera access, and open the page with https.', 8000); }
   toast('Loading hand tracking…', 15000);
   try { detect = await createHandTracker(videos[0]); toast('Hands ready. Pinch thumb and finger to click or grab.'); }

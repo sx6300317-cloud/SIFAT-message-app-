@@ -71,7 +71,7 @@ export function createWorld(canvases) {
       const key = m.map(v => v.toFixed(4)).join() + [eyeW, eyeH, focal, eyes];
       if (key === drawn) return;
       drawn = key;
-      const ratio = Math.min(devicePixelRatio || 1, 1.5);
+      const ratio = Math.min(devicePixelRatio || 1, 2);
       for (const v of views.slice(0, eyes)) {
         const w = Math.round(eyeW * ratio), h = Math.round(eyeH * ratio);
         if (v.canvas.width !== w || v.canvas.height !== h) { v.canvas.width = w; v.canvas.height = h; }

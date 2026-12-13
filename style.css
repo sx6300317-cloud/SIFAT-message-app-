@@ -71,3 +71,11 @@ video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cov
 #scan { position: absolute; left: 0; right: 0; top: -4px; height: 4px; background: var(--cyan); box-shadow: 0 0 30px 14px rgba(111,227,255,.45); visibility: hidden; pointer-events: none; }
 .scanning #scan { visibility: visible; animation: sweep 1.25s ease-in-out infinite alternate; }
 @keyframes sweep { to { top: 100%; } }
+.page-area { width: 900px; height: 560px; flex: none; border-radius: 6px; background: #0b1c28; }
+.game-board { display: grid; gap: 10px; flex: none; }
+.game-board .cell { min-height: 100px; font-size: 52px; display: grid; place-items: center; }
+.win[data-id^="bubble"] { background: none; border: 0; }
+.win[data-id^="bubble"] .body { padding: 0; }
+.bubble-btn { width: 160px; height: 160px; border-radius: 50%; font-size: 110px; padding: 0; display: grid; place-items: center; background: radial-gradient(circle at 35% 30%, rgba(255,255,255,.95), rgba(111,227,255,.55) 45%, rgba(60,120,220,.35)); }
+.win { box-shadow: 14px 18px 0 rgba(0,0,0,.25); }
+.win[data-id^="bubble"] { box-shadow: none; }
