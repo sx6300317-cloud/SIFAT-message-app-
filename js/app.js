@@ -1,10 +1,10 @@
-import { DEG, qMul, qAxis, qRotate, deviceQuaternion, dirFrom, anglesFrom, screenRay, youtubeId, webUrl, windowBox, windowCorners } from './math.js';
+import { DEG, qMul, qAxis, qRotate, deviceQuaternion, dirFrom, anglesFrom, screenRay, youtubeId, webUrl, windowBox, project } from './math.js';
 import { windows, initWindows, createWindow, btn, openWindow, focusWindow, pick, setHover, transformWindows, rank } from './windows.js';
 import { createHandTracker } from './hands.js';
 import { createModelView } from './model.js';
 import { createTapDetector, TIPS } from './typing.js';
 import { WORLDS, loadPhoto, createWorld } from './world.js';
-import { handShape, drawRealHands, cameraFrame } from './cutout.js';
+import { cameraFrame, createDwell } from './view.js';
 import { winner, computerMove, shuffledPairs } from './games.js';
 import { poseOf, createMoves } from './moves.js';
 import { createEffects, createSound } from './effects.js';
@@ -14,14 +14,33 @@ const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem('xr.' + k)) ?? d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem('xr.' + k, JSON.stringify(v)); } catch { /* private mode */ } },
 };
-const settings = { fov: 68, sep: 64, view: .75, opacity: 0.92, key: '', ...store.get('settings', {}) };
+const settings = { fov: 68, sep: 64, view: 1, dwell: true, opacity: 0.55, key: '', ...store.get('settings', {}) };
 
 const stage = $('#stage');
 const native = window.SifatBrowser || null;     // the real browser inside the Android app
 const eyesEl = [...document.querySelectorAll('.eye')];
 const videos = [...document.querySelectorAll('video')];
 const cameras = [...document.querySelectorAll('.camera')];
-initWindows(cameras);
+// Flat windows always face you squarely: placed by their centre and distance only.
+function flatSpot(win, eyeOffset) {
+  const centre = dirFrom(win.yaw, win.pitch).map(v => v * win.dist);
+  const at = project(centre, q, eyeOffset, focal, eyeW, eyeH);
+  if (!at) return null;
+  const depth = -qRotate([-q[0], -q[1], -q[2], q[3]], centre)[2];
+  return { ...at, k: focal * win.scale / depth };
+}
+initWindows(cameras, {
+  hit(win, ray) {
+    const at = flatSpot(win, 0), p = project(ray.map(v => v * 1000), q, 0, focal, eyeW, eyeH);
+    if (!at || !p) return null;
+    const x = (p.x - at.x) / at.k + win.w / 2, y = (p.y - at.y) / at.k + win.h / 2;
+    return x >= 0 && y >= 0 && x <= win.w && y <= win.h ? { x, y, t: win.dist } : null;
+  },
+  css(win, eye) {
+    const at = flatSpot(win, eyeOffset(eye));
+    return at ? `translate(${(at.x - win.w / 2).toFixed(2)}px,${(at.y - win.h / 2).toFixed(2)}px) scale(${at.k.toFixed(5)})` : 'translate(-9999px,0)';
+  },
+});
 
 let stereo = false, eyeW = 0, eyeH = 0, focal = 300, boxes = [];
 let q = [0, 0, 0, 1], sensorQ = null, recenterQ = [0, 0, 0, 1], look = { yaw: 0, pitch: 0 };
@@ -72,10 +91,11 @@ const yt = createWindow({ id: 'yt', title: 'YouTube', w: 800, h: 590, pitch: 10*
 const wiki = createWindow({ id: 'wiki', title: 'Search', w: 760, h: 600, pitch: 10*DEG, scale: 1.05 });
 const web = createWindow({ id: 'web', title: 'Web', w: 820, h: 620, pitch: 10*DEG, scale: 1.05 });
 const chrome = createWindow({ id: 'chrome', title: 'Browser', w: 924, h: 728, pitch: 5*DEG, scale: .9 });
+chrome.flat = true;
 const games = createWindow({ id: 'games', title: 'Games', w: 560, h: 640, pitch: 8*DEG, scale: 1 });
 const pw = createWindow({ id: 'powers', title: 'Animation', w: 620, h: 420, yaw: 34*DEG, pitch: 4*DEG, scale: .8 });
 const kb = createWindow({ id: 'kb', title: 'Keyboard', w: 820, h: 376, pitch: -15*DEG, scale: .72, dist: 560 });
-const set = createWindow({ id: 'set', title: 'Settings', w: 640, h: 500, pitch: 4*DEG, scale: 1.1 });
+const set = createWindow({ id: 'set', title: 'Settings', w: 640, h: 580, pitch: 4*DEG, scale: 1.1 });
 const model3d = createWindow({ id: 'm3d', title: '3D model', w: 1000, h: 130, pitch: -11*DEG, scale: .9, dist: 780 });
 const holo = { open: false, yaw: 0, pitch: 0, dist: 800, scale: 1, rx: 0.2, ry: 0, spin: true };
 
@@ -272,15 +292,16 @@ const rows = ['1234567890', 'qwertyuiop', 'asdfghjkl', 'zxcvbnm.-_', ['⇧', 'sp
 for (const b of kb.bodies) for (const r of rows) b.append(row(...[...r].map(k => btn(k, 'key', k, 'key' + (k === 'space' ? ' wide' : '')))));
 
 /* Settings */
-const sliders = [['view', 'Camera zoom (− looks farther)', .05, .4, 1.2], ['fov', 'View width', 5, 50, 100], ['sep', 'Eye depth', 5, 0, 90], ['opacity', 'Window solidness', .08, .35, 1]];
+const sliders = [['view', 'Camera zoom (− looks farther)', .05, .4, 1.2], ['fov', 'View width', 5, 50, 100], ['sep', 'Eye depth', 5, 0, 90], ['opacity', 'Window solidness', .08, .2, 1]];
 for (const b of set.bodies) {
   for (const [k, label] of sliders) b.append(row(text(label, 'label'), btn('−', 'adjust', k + ':-1'), btn('+', 'adjust', k + ':1')));
   b.append(row(fieldEl('key'), btn('Paste', 'paste', 'key'), btn('Save', 'go', 'key')),
+    row(text('Look to click', 'label'), btn('On / Off', 'dwell-toggle')),
     text('Controller test: press any button and its name shows at the bottom of the view.'));
 }
 
 /* 3D */
-for (const b of model3d.bodies) b.append(row(btn('Load .glb file', 'm3d-file'), btn('Spin', 'm3d-spin'), btn('Bring here', 'm3d-here'), btn('Reset', 'm3d-reset'), btn('🌍 World', 'world'), btn('✨ Animation', 'open', 'powers')));
+for (const b of model3d.bodies) b.append(row(btn('✨ Animation', 'open', 'powers'), btn('Load .glb file', 'm3d-file'), btn('Spin', 'm3d-spin'), btn('Bring here', 'm3d-here'), btn('Reset', 'm3d-reset'), btn('🌍 World', 'world')));
 let modelView = null, modelLoading = null;
 function needModel() {
   modelLoading ||= createModelView($('#gl')).then(v => modelView = v)
@@ -407,6 +428,7 @@ function act(name, arg, win) {
       if (arg === 'Enter') { const page = focused === 'page'; type('Enter'); return page ? undefined : closeWindow(kb); }
       return type(arg === 'space' ? ' ' : arg === '⌫' ? 'Backspace' : shift ? arg.toUpperCase() : arg);
     }
+    case 'dwell-toggle': settings.dwell = !settings.dwell; save(); return toast('Look to click: ' + (settings.dwell ? 'on' : 'off'));
     case 'peek': hidden = !hidden; stage.classList.toggle('peek', hidden); return;
     case 'world': return nextWorld();
     case 'recenter': return recenter();
@@ -598,37 +620,20 @@ function videoToEye(p) {   // position in the camera picture (0..1) -> eye pixel
   const f = picture();
   return { x: f.x + p.x * f.w, y: f.y + p.y * f.h };
 }
-let handPoints = [], drawnAt = '';
-// Redrawn whenever the camera has a new picture, so the hand stays live.
-function drawHands() {
-  const v = videos[0], shown = hidden ? [] : windows.filter(w => w.open);
-  const key = handPoints.length ? [v.currentTime, eyeW, eyeH, settings.view, kb.open, q.map(n => n.toFixed(3)),
-    shown.map(w => [w.id, w.yaw, w.pitch, w.scale, w.dist]), handPoints[0].pts[8].x].join() : 'none';
-  if (key === drawnAt) return;
-  drawnAt = key;
-  const f = picture();
+function drawHands(hands) {
   const sharp = window.devicePixelRatio || 1;
-  overlays.forEach((c, eye) => {
+  for (const c of overlays) {
     const g = c.getContext('2d');
     g.setTransform(sharp, 0, 0, sharp, 0, 0);
     g.clearRect(0, 0, eyeW, eyeH);
-    // Elsewhere the camera itself is visible, so nothing needs to be drawn over it.
-    const covers = shown.map(w => windowCorners(w, 0, 0, w.w, w.h, q, eyeOffset(eye), focal, eyeW, eyeH)).filter(Boolean);
-    if (handPoints.length && covers.length) {
-      g.save();
-      g.beginPath();
-      for (const [tl, tr, bl, br] of covers) { g.moveTo(tl.x, tl.y); g.lineTo(tr.x, tr.y); g.lineTo(br.x, br.y); g.lineTo(bl.x, bl.y); g.closePath(); }
-      g.clip();
-      drawRealHands(g, v, f, handPoints.map(h => h.pts));
-      g.restore();
-    }
-    for (const h of handPoints) {
+    for (const h of hands) {
       g.fillStyle = 'rgba(120,230,255,.9)';
-      if (kb.open) for (const i of TIPS) { g.beginPath(); g.arc(h.pts[i].x, h.pts[i].y, 4, 0, 7); g.fill(); }
-      g.strokeStyle = h.pinch ? '#ffb347' : 'rgba(255,255,255,.8)'; g.lineWidth = 2;
-      g.beginPath(); g.arc((h.pts[4].x + h.pts[8].x) / 2, (h.pts[4].y + h.pts[8].y) / 2, h.pinch ? 6 : 9, 0, 7); g.stroke();
+      h.pts.forEach((pt, i) => { const p = videoToEye(pt); g.beginPath(); g.arc(p.x, p.y, kb.open && TIPS.includes(i) ? 5 : 2.5, 0, 7); g.fill(); });
+      const p = videoToEye(h);
+      g.strokeStyle = h.pinch ? '#ffb347' : '#fff'; g.lineWidth = 2.5;
+      g.beginPath(); g.arc(p.x, p.y, h.pinch ? 6 : 10, 0, 7); g.stroke();
     }
-  });
+  }
 }
 const taps = createTapDetector();
 const smooth = new Map(), lastTap = new Map();
@@ -682,7 +687,7 @@ export function applyHands(hands, now = performance.now()) {
     seen.add(id);
     const raw = videoToEye(h), old = smooth.get(id);
     // Small shakes are smoothed away, fast movements follow at once.
-    const k = old ? Math.min(1, 0.45 + Math.hypot(raw.x - old.x, raw.y - old.y) / 30) : 1;
+    const k = old ? Math.min(1, 0.7 + Math.hypot(raw.x - old.x, raw.y - old.y) / 30) : 1;   // the tracker already smooths
     const p = old ? { x: old.x + (raw.x - old.x) * k, y: old.y + (raw.y - old.y) * k } : raw;
     smooth.set(id, p);
     let size = h.size || 0;
@@ -703,8 +708,31 @@ export function applyHands(hands, now = performance.now()) {
   }
   for (const id of [...wasPinched]) if (!seen.has(id)) { wasPinched.delete(id); release(id); }
   for (const id of smooth.keys()) if (!seen.has(id)) smooth.delete(id);
-  handPoints = hands.filter(h => h.pts.length >= 21).map(h => ({ pts: h.pts.map(videoToEye), pinch: h.pinch }));
-  drawHands();
+  drawHands(hands);
+}
+
+/* ---------- look at something for a moment to click it ---------- */
+const dwell = createDwell();
+const reticles = [...document.querySelectorAll('.reticle')];
+function lookToClick(now) {
+  const p = aim(), ray = rayAt(p.x, p.y), hit = pick(ray);
+  let id = null, hold = 1500, depth = null;
+  if (hit) depth = hit.win.dist;
+  if (settings.dwell && !drags.size && !carry && !hidden) {
+    if (hit?.el) id = hit.win.id + ':' + [...hit.win.els[0].querySelectorAll('[data-act]')].indexOf(hit.el);
+    else {
+      const page = onPage(hit);          // on a web page, wait longer and aim at one spot
+      if (page) { id = `page:${Math.round(page.u * 14)},${Math.round(page.v * 9)}`; hold = 2200; }
+    }
+  }
+  const { progress, fire } = dwell(id, anglesFrom(ray), now, hold);
+  reticles.forEach((r, i) => {
+    // Draw the dot at the same depth as what it is on, so it is not seen double.
+    const shift = stereo && depth ? (i ? -1 : 1) * focal * settings.sep / 2 / depth : 0;
+    r.style.transform = `translate(${p.x + shift}px,${p.y}px)`;
+    r.style.setProperty('--p', progress.toFixed(2));
+  });
+  if (fire) select();
 }
 
 /* ---------- head, layout, loop ---------- */
@@ -732,7 +760,6 @@ function layout() {
   focal = eyeH / 2 / Math.tan(settings.fov * DEG / 2);
   const sharp = window.devicePixelRatio || 1;
   for (const c of overlays) { c.width = Math.round(eyeW * sharp); c.height = Math.round(eyeH * sharp); }
-  drawnAt = '';
   const f = picture();
   for (const v of videos) Object.assign(v.style, { left: f.x + 'px', top: f.y + 'px', width: f.w + 'px', height: f.h + 'px' });
 }
@@ -763,18 +790,17 @@ function placeBrowser() {
     const area = pageArea();
     const eyes = boxes.map((o, i) => {
       const frac = b => [(b.x + o.x) / W, (b.y + o.y) / H, b.w / W, b.h / H].map(v => +v.toFixed(4));
-      const box = windowBox(chrome, area.x, area.y, area.w, area.h, q, eyeOffset(i), focal, eyeW, eyeH);
+      const at = flatSpot(chrome, eyeOffset(i));
+      const box = at && { x: at.x + (area.x - chrome.w / 2) * at.k, y: at.y + (area.y - chrome.h / 2) * at.k, w: area.w * at.k, h: area.h * at.k };
       // Windows nearer than the browser must stay on top of the page.
       const cover = windows.filter(w => w.open && w !== chrome && rank(w) > rank(chrome))
         .map(w => windowBox(w, 0, 0, w.w, w.h, q, eyeOffset(i), focal, eyeW, eyeH)).filter(Boolean).map(frac);
-      const hand = handPoints.flatMap(h => handShape(h.pts)).map(([x1, y1, x2, y2, r]) =>
-        [(x1 + o.x) / W, (y1 + o.y) / H, (x2 + o.x) / W, (y2 + o.y) / H, r / W].map(v => +v.toFixed(4)));
-      return box && { box: frac(box), lens: frac({ x: 0, y: 0, w: eyeW, h: eyeH }), cover, hand };
+      return box && { box: frac(box), lens: frac({ x: 0, y: 0, w: eyeW, h: eyeH }), cover };
     });
     if (eyes.every(Boolean)) {
-      const at = lastHands.length ? videoToEye(lastHands[0]) : aim();
+      const at = lastHands.length && lastHands[0].pinch ? videoToEye(lastHands[0]) : aim();
       const over = onPage(pick(rayAt(at.x, at.y)));
-      msg = { visible: true, eyes, dot: over ? [+over.u.toFixed(3), +over.v.toFixed(3)] : null };
+      msg = { visible: true, eyes, alpha: +Math.min(1, .4 + settings.opacity * .8).toFixed(2), dot: over ? [+over.u.toFixed(3), +over.v.toFixed(3)] : null };
     }
   }
   const next = JSON.stringify(msg);
@@ -793,15 +819,14 @@ function frame(now) {
   const p = aim();
   if (carry) Object.assign(carry, anglesFrom(rayAt(eyeW / 2, eyeH / 2)));
   if (tick++ % 3 === 0) {
-    const at = lastHands.length ? videoToEye(lastHands[0]) : p;
-    setHover(fingerHits.length ? fingerHits : [pick(rayAt(at.x, at.y))]);
+    const at = lastHands.length ? videoToEye(lastHands[0]) : null;
+    setHover(fingerHits.length ? fingerHits : [pick(rayAt(p.x, p.y)), at && pick(rayAt(at.x, at.y))]);
   }
   cameras.forEach(el => el.style.perspective = focal + 'px');
   transformWindows([0, 1].map(i => eyeView(eyeOffset(i))), qRotate(q, [0, 0, -1]));
   if (native) placeBrowser();
-  drawHands();
+  lookToClick(now);
   drawEffects(now);
-  document.querySelectorAll('.reticle').forEach(r => r.style.transform = `translate(${p.x}px,${p.y}px)`);
   if (holo.spin && !drags.size) holo.ry += 0.008;
   if (modelView && (holo.open || holoShown)) {   // one last draw after closing clears it
     holoShown = holo.open;
@@ -838,13 +863,11 @@ async function start() {
   drawFields();
   requestAnimationFrame(frame);
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 960 }, frameRate: { ideal: 30 } } });
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } } });
     for (const v of videos) { v.srcObject = stream; v.play().catch(() => {}); }
     // Keep the room in focus, on phones that allow asking for it.
     const track = stream.getVideoTracks()[0];
     track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
-    const widest = track.getCapabilities?.().zoom?.min;          // below 1 on phones with a wide lens
-    if (widest) track.applyConstraints({ advanced: [{ zoom: widest }] }).catch(() => {});
   } catch { return toast('Camera is blocked. Allow camera access, and open the page with https.', 8000); }
   toast('Loading hand tracking…', 15000);
   try { detect = await createHandTracker(videos[0]); toast('Hands ready. Pinch thumb and finger to click or grab.'); }

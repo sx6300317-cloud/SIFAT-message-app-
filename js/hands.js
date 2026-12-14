@@ -3,30 +3,37 @@ const VER = '0.10.14';
 const CDN = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VER}`;
 const MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
 
+import { createHandSmoother } from './filter.js';
+
 export async function createHandTracker(video) {
   const { FilesetResolver, HandLandmarker } = await import(/* @vite-ignore */ `${CDN}/vision_bundle.mjs`);
   const files = await FilesetResolver.forVisionTasks(`${CDN}/wasm`);
   const make = delegate => HandLandmarker.createFromOptions(files, {
     baseOptions: { modelAssetPath: MODEL, delegate }, runningMode: 'VIDEO', numHands: 2,
+    // Keep following a hand in weaker light instead of dropping it.
+    minHandDetectionConfidence: .4, minHandPresenceConfidence: .4, minTrackingConfidence: .4,
   });
   let model;
   try { model = await make('GPU'); } catch { model = await make('CPU'); }
 
   let lastTime = -1, lastRun = 0, cost = 0, before = [], nextId = 0;
   const small = document.createElement('canvas'), draw = small.getContext('2d');
-  const pinched = {};
+  const pinched = {}, smooth = createHandSmoother();
   return function detect(now) {
     // As often as the phone can manage, without starving the rest of the screen.
     if (now - lastRun < Math.max(30, cost * 1.6) || video.currentTime === lastTime || video.readyState < 2) return null;
     lastRun = now; lastTime = video.currentTime;
     const t0 = performance.now();
-    small.width = 384;
-    small.height = Math.round(384 * (video.videoHeight || 3) / (video.videoWidth || 4));
+    small.width = 512;
+    small.height = Math.round(512 * (video.videoHeight || 3) / (video.videoWidth || 4));
     draw.drawImage(video, 0, 0, small.width, small.height);
     const res = model.detectForVideo(small, now);
     cost = performance.now() - t0;
     before = matchHands(before, res.landmarks, () => 'h' + nextId++);
-    return before.map(({ key, pts }) => ({ key, pts, ...pinchState(pts, pinched, key) }));
+    return before.map(({ key, pts }) => {
+      const steady = smooth(key, pts, now);
+      return { key, pts: steady, ...pinchState(steady, pinched, key) };
+    });
   };
 }
 

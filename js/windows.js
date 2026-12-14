@@ -2,9 +2,10 @@
 import { dirFrom, basis, hitWindow, qRotate } from './math.js';
 
 export const windows = [];
-let layers = [], zTop = 1;
+let layers = [], zTop = 1, flat = null;
 
-export function initWindows(l) { layers = l; }
+// `flatView` places windows marked `flat`: { hit(win, ray), css(win, eye) }.
+export function initWindows(l, flatView) { layers = l; flat = flatView; }
 
 export const rank = win => (9000 - Math.round(win.dist / 8)) * 1000 + win.z % 1000;
 
@@ -61,7 +62,7 @@ export function pick(ray) {
   let best = null;
   for (const win of windows) {
     if (!win.open) continue;
-    const h = hitWindow(ray, win);
+    const h = win.flat ? flat.hit(win, ray) : hitWindow(ray, win);
     if (h && (!best || rank(win) > rank(best.win))) best = { win, ...h };
   }
   if (!best) return null;
@@ -118,13 +119,13 @@ export function transformWindows(views, forward) {
     const model = `matrix3d(${m.map(v => v.toFixed(5)).join(',')})`;
     const inFront = d[0]*forward[0] + d[1]*forward[1] + d[2]*forward[2] > 0.2;
     win.els.forEach((el, eye) => {
-      const next = win.open ? `${inFront}|${rank(win)}|${views[eye]} ${model}` : 'closed';
+      const next = win.open ? `${inFront}|${rank(win)}|${win.flat ? flat.css(win, eye) : views[eye] + ' ' + model}` : 'closed';
       if (el.drawn === next) return;           // unchanged: skip the work
       el.drawn = next;
       el.style.display = win.open ? 'flex' : 'none';
       if (!win.open) return;
       el.style.visibility = inFront ? '' : 'hidden';
-      el.style.transform = `${views[eye]} ${model}`;
+      el.style.transform = win.flat ? flat.css(win, eye) : `${views[eye]} ${model}`;
       el.style.zIndex = rank(win);
     });
   }

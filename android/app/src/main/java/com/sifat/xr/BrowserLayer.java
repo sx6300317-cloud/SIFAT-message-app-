@@ -7,7 +7,6 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
-import android.graphics.Path;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.os.Handler;
@@ -108,6 +107,7 @@ public class BrowserLayer extends FrameLayout {
                 return;
             }
             setVisibility(View.VISIBLE);
+            page.setAlpha((float) o.optDouble("alpha", 1));    // lets the room show through
             twoEyes = eyes.length() == 2;
             JSONObject a = eyes.getJSONObject(0);
             RectF box = rect(a.getJSONArray("box"));
@@ -115,7 +115,7 @@ public class BrowserLayer extends FrameLayout {
             page.setTranslationY(box.top);
             page.setScaleX(box.width() / PAGE_W);
             page.setScaleY(box.height() / PAGE_H);
-            left.clip(rect(a.getJSONArray("lens")), rects(a.getJSONArray("cover")), hand(a.optJSONArray("hand")));
+            left.clip(rect(a.getJSONArray("lens")), rects(a.getJSONArray("cover")));
             JSONArray dot = o.optJSONArray("dot");
             left.dot(dot == null ? null : new float[]{
                     box.left + (float) dot.getDouble(0) * box.width(),
@@ -123,7 +123,7 @@ public class BrowserLayer extends FrameLayout {
             right.setVisibility(twoEyes ? View.VISIBLE : View.GONE);
             if (twoEyes) {
                 JSONObject b = eyes.getJSONObject(1);
-                right.clip(rect(b.getJSONArray("lens")), rects(b.getJSONArray("cover")), hand(b.optJSONArray("hand")));
+                right.clip(rect(b.getJSONArray("lens")), rects(b.getJSONArray("cover")));
                 copy(box, rect(b.getJSONArray("box")), rect(a.getJSONArray("lens")));
             }
         } catch (JSONException ignored) {
@@ -168,26 +168,6 @@ public class BrowserLayer extends FrameLayout {
         List<RectF> out = new ArrayList<>();
         for (int i = 0; i < a.length(); i++) out.add(rect(a.getJSONArray(i)));
         return out;
-    }
-
-    /** The outline of the user's hands: a hole in the page, so the real hand shows through. */
-    private Path hand(JSONArray lines) throws JSONException {
-        if (lines == null || lines.length() == 0) return null;
-        float w = getRootView().getWidth(), h = getRootView().getHeight();
-        Paint pen = new Paint();
-        pen.setStyle(Paint.Style.STROKE);
-        pen.setStrokeCap(Paint.Cap.ROUND);
-        Path all = new Path();
-        for (int i = 0; i < lines.length(); i++) {
-            JSONArray l = lines.getJSONArray(i);
-            Path line = new Path(), thick = new Path();
-            line.moveTo((float) l.getDouble(0) * w, (float) l.getDouble(1) * h);
-            line.lineTo((float) l.getDouble(2) * w, (float) l.getDouble(3) * h);
-            pen.setStrokeWidth((float) l.getDouble(4) * w * 2);
-            pen.getFillPath(line, thick);
-            all.op(thick, Path.Op.UNION);
-        }
-        return all;
     }
 
     /** A pinch acts like a finger on the page: tap to click, drag to scroll. u and v are 0..1. */
@@ -243,7 +223,6 @@ public class BrowserLayer extends FrameLayout {
     /** Keeps the page inside one lens and lets nearer windows cover it. */
     private static class Holder extends FrameLayout {
         private RectF lens;
-        private Path hand;
         private List<RectF> cover = new ArrayList<>();
         private float[] dot;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -253,10 +232,9 @@ public class BrowserLayer extends FrameLayout {
             setWillNotDraw(false);
         }
 
-        void clip(RectF lens, List<RectF> cover, Path hand) {
+        void clip(RectF lens, List<RectF> cover) {
             this.lens = lens;
             this.cover = cover;
-            this.hand = hand;
             invalidate();
         }
 
@@ -269,7 +247,6 @@ public class BrowserLayer extends FrameLayout {
             canvas.save();
             if (lens != null) canvas.clipRect(lens);
             for (RectF r : cover) canvas.clipOutRect(r);
-            if (hand != null) canvas.clipOutPath(hand);
             super.dispatchDraw(canvas);
             if (dot != null) {
                 paint.setStyle(Paint.Style.FILL);
@@ -287,7 +264,6 @@ public class BrowserLayer extends FrameLayout {
     private static class Mirror extends View {
         private Bitmap bitmap;
         private RectF dst, lens;
-        private Path hand;
         private List<RectF> cover = new ArrayList<>();
         private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
 
@@ -295,10 +271,9 @@ public class BrowserLayer extends FrameLayout {
             super(context);
         }
 
-        void clip(RectF lens, List<RectF> cover, Path hand) {
+        void clip(RectF lens, List<RectF> cover) {
             this.lens = lens;
             this.cover = cover;
-            this.hand = hand;
             invalidate();
         }
 
@@ -314,7 +289,6 @@ public class BrowserLayer extends FrameLayout {
             canvas.save();
             if (lens != null) canvas.clipRect(lens);
             for (RectF r : cover) canvas.clipOutRect(r);
-            if (hand != null) canvas.clipOutPath(hand);
             canvas.drawBitmap(bitmap, null, dst, paint);
             canvas.restore();
         }

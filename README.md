@@ -35,8 +35,11 @@ your room, so do not walk while you are in it. Photos from [Poly Haven](https://
 **Full screen** is one view you can touch. Use it to set things up.
 
 ## Your view
-Your real hands appear in front of the windows. If the room looks too close or too far, open **⚙** and
-change **Camera zoom**: **−** shows more of the room, **+** zooms in.
+Windows are see-through, so your real hand and the room show behind them. **⚙ Window solidness** changes
+how much. If the room looks too close, lower **Camera zoom**.
+
+**Look to click:** keep the centre dot on a button and a ring fills; when it is full, it clicks. Move your
+head before the next click. Turn it off in **⚙** if it clicks when you do not want it to.
 
 ## Controller
 Pair the mini VR controller in your phone's Bluetooth settings. These controllers have several modes
