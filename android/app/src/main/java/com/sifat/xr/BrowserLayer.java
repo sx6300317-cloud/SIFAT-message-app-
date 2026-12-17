@@ -21,6 +21,8 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
+import android.webkit.RenderProcessGoneDetail;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -46,15 +48,32 @@ public class BrowserLayer extends FrameLayout {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Holder left;
     private final Mirror right;
-    private final WebView page;
+    private WebView page;
     private long downTime;
     private boolean shown, twoEyes, copying;
+    private String lastUrl = "";
+    private final Bitmap[] spare = new Bitmap[2];
+    private int spareAt;
     private long lastCopy;
 
-    @SuppressLint("SetJavaScriptEnabled")
     BrowserLayer(Activity activity) {
         super(activity);
         this.activity = activity;
+        left = new Holder(activity);
+        right = new Mirror(activity);
+        addView(left, new FrameLayout.LayoutParams(-1, -1));
+        addView(right, new FrameLayout.LayoutParams(-1, -1));
+        setVisibility(View.GONE);
+        build();
+    }
+
+    private void rebuild() {
+        build();
+        if (shown && !lastUrl.isEmpty()) page.loadUrl(lastUrl);
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private void build() {
         page = new WebView(activity) {
             @Override
             public InputConnection onCreateInputConnection(EditorInfo info) {
@@ -65,33 +84,61 @@ public class BrowserLayer extends FrameLayout {
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false);
+        // Look like the phone's normal Chrome, so YouTube serves its normal Shorts page.
+        s.setUserAgentString(s.getUserAgentString().replace("; wv", "").replaceAll("Version/\\d+\\.\\d+ ", ""));
+        page.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onCreateWindow(WebView view, boolean dialog, boolean gesture, android.os.Message msg) {
+                return false;    // pop-ups must not replace the page
+            }
+        });
         page.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 String scheme = request.getUrl().getScheme();
+                if ("intent".equals(scheme)) {        // "open in the YouTube app": stay here instead
+                    try {
+                        String fallback = android.content.Intent.parseUri(request.getUrl().toString(),
+                                android.content.Intent.URI_INTENT_SCHEME).getStringExtra("browser_fallback_url");
+                        if (fallback != null && fallback.startsWith("https://")) view.loadUrl(fallback);
+                    } catch (Exception ignored) {
+                        // Nothing to fall back to.
+                    }
+                    return true;
+                }
                 return !"https".equals(scheme) && !"http".equals(scheme);   // no jumping to other apps
+            }
+
+            @Override
+            public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                // The page's process ran out of memory or crashed. Start it again instead of closing.
+                main.post(() -> {
+                    ViewGroup parent = (ViewGroup) page.getParent();
+                    if (parent != null) parent.removeView(page);
+                    page.destroy();
+                    BrowserLayer.this.rebuild();
+                });
+                return true;
             }
         });
 
-        left = new Holder(activity);
+        left.removeAllViews();
         left.addView(page, new FrameLayout.LayoutParams(PAGE_W, PAGE_H));
         page.setPivotX(0);
         page.setPivotY(0);
-        right = new Mirror(activity);
-        addView(left, new FrameLayout.LayoutParams(-1, -1));
-        addView(right, new FrameLayout.LayoutParams(-1, -1));
-        setVisibility(View.GONE);
     }
 
     void open(String url) {
         if (!url.startsWith("https://")) return;
         shown = true;
+        lastUrl = url;
         page.loadUrl(url);
         page.onResume();
     }
 
     void close() {
         shown = false;
+        lastUrl = "";
         setVisibility(View.GONE);
         page.loadUrl("about:blank");    // stops any sound
     }
@@ -133,13 +180,19 @@ public class BrowserLayer extends FrameLayout {
 
     private void copy(RectF from, RectF to, RectF lens) {
         long now = SystemClock.uptimeMillis();
-        if (copying || now - lastCopy < 33 || getWidth() == 0) return;
+        if (copying || now - lastCopy < 40 || getWidth() == 0) return;
         RectF seen = new RectF(from);
         if (!seen.intersect(lens) || !seen.intersect(0, 0, getWidth(), getHeight())) return;
         Rect src = new Rect();
         seen.round(src);
         if (src.width() < 2 || src.height() < 2) return;
-        Bitmap bitmap = Bitmap.createBitmap(src.width(), src.height(), Bitmap.Config.ARGB_8888);
+        spareAt = 1 - spareAt;
+        Bitmap bitmap = spare[spareAt];
+        if (bitmap == null || bitmap.getWidth() != src.width() || bitmap.getHeight() != src.height()) {
+            bitmap = Bitmap.createBitmap(src.width(), src.height(), Bitmap.Config.ARGB_8888);
+            spare[spareAt] = bitmap;
+        }
+        final Bitmap target = bitmap;
         float sx = to.width() / from.width(), sy = to.height() / from.height();
         RectF dst = new RectF(to.left + (src.left - from.left) * sx, to.top + (src.top - from.top) * sy,
                 to.left + (src.right - from.left) * sx, to.top + (src.bottom - from.top) * sy);
@@ -149,9 +202,9 @@ public class BrowserLayer extends FrameLayout {
         copying = true;
         lastCopy = now;
         try {
-            PixelCopy.request(activity.getWindow(), src, bitmap, result -> {
+            PixelCopy.request(activity.getWindow(), src, target, result -> {
                 copying = false;
-                if (result == PixelCopy.SUCCESS) right.show(bitmap, dst);
+                if (result == PixelCopy.SUCCESS) right.show(target, dst);
             }, main);
         } catch (IllegalArgumentException e) {
             copying = false;
@@ -216,7 +269,7 @@ public class BrowserLayer extends FrameLayout {
     }
 
     void destroy() {
-        ((ViewGroup) page.getParent()).removeView(page);
+        if (page.getParent() != null) ((ViewGroup) page.getParent()).removeView(page);
         page.destroy();
     }
 

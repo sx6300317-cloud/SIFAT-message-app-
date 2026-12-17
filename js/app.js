@@ -86,17 +86,17 @@ async function paste() {
 }
 
 /* ---------- windows ---------- */
-const home = createWindow({ id: 'home', title: 'Home', w: 1040, h: 138, pitch: -25*DEG, scale: .74, dist: 800, closable: false });
-const yt = createWindow({ id: 'yt', title: 'YouTube', w: 800, h: 590, pitch: 10*DEG, scale: 1.05 });
-const wiki = createWindow({ id: 'wiki', title: 'Search', w: 760, h: 600, pitch: 10*DEG, scale: 1.05 });
-const web = createWindow({ id: 'web', title: 'Web', w: 820, h: 620, pitch: 10*DEG, scale: 1.05 });
-const chrome = createWindow({ id: 'chrome', title: 'Browser', w: 924, h: 728, pitch: 5*DEG, scale: .9 });
+const home = createWindow({ id: 'home', title: 'Home', w: 1040, h: 138, pitch: -25*DEG, scale: .81, dist: 1100, closable: false });
+const yt = createWindow({ id: 'yt', title: 'YouTube', w: 800, h: 590, pitch: 8*DEG, scale: 1.3, dist: 1400 });
+const wiki = createWindow({ id: 'wiki', title: 'Search', w: 760, h: 600, pitch: 8*DEG, scale: 1.3, dist: 1400 });
+const web = createWindow({ id: 'web', title: 'Web', w: 820, h: 620, pitch: 8*DEG, scale: 1.3, dist: 1400 });
+const chrome = createWindow({ id: 'chrome', title: 'Browser', w: 924, h: 728, pitch: 4*DEG, scale: 1.15, dist: 1400 });
 chrome.flat = true;
-const games = createWindow({ id: 'games', title: 'Games', w: 560, h: 640, pitch: 8*DEG, scale: 1 });
-const pw = createWindow({ id: 'powers', title: 'Animation', w: 620, h: 420, yaw: 34*DEG, pitch: 4*DEG, scale: .8 });
-const kb = createWindow({ id: 'kb', title: 'Keyboard', w: 820, h: 376, pitch: -15*DEG, scale: .72, dist: 560 });
-const set = createWindow({ id: 'set', title: 'Settings', w: 640, h: 580, pitch: 4*DEG, scale: 1.1 });
-const model3d = createWindow({ id: 'm3d', title: '3D model', w: 1000, h: 130, pitch: -11*DEG, scale: .9, dist: 780 });
+const games = createWindow({ id: 'games', title: 'Games', w: 560, h: 640, pitch: 6*DEG, scale: 1.25, dist: 1400 });
+const pw = createWindow({ id: 'powers', title: 'Animation', w: 620, h: 420, yaw: 34*DEG, pitch: 4*DEG, scale: 1, dist: 1400 });
+const kb = createWindow({ id: 'kb', title: 'Keyboard', w: 820, h: 376, pitch: -15*DEG, scale: .93, dist: 900 });
+const set = createWindow({ id: 'set', title: 'Settings', w: 640, h: 580, pitch: 4*DEG, scale: 1.35, dist: 1400 });
+const model3d = createWindow({ id: 'm3d', title: '3D model', w: 1000, h: 130, pitch: -11*DEG, scale: 1.02, dist: 1100 });
 const holo = { open: false, yaw: 0, pitch: 0, dist: 800, scale: 1, rx: 0.2, ry: 0, spin: true };
 
 const row = (...items) => { const d = document.createElement('div'); d.className = 'row'; d.append(...items); return d; };
@@ -398,7 +398,11 @@ function act(name, arg, win) {
     case 'open': {
       const target = byId(arg);
       if (target.open && arg === 'kb') return closeWindow(target);
+      const others = windows.filter(w => w.open && w !== target && !w.toy && ['yt', 'wiki', 'web', 'chrome', 'games', 'm3d'].includes(w.id)).length;
       openWindow(target, q);
+      if (others && ['yt', 'wiki', 'web', 'chrome', 'games'].includes(arg)) {
+        target.yaw += (others % 2 ? -1 : 1) * Math.ceil(others / 2) * 0.62;     // next to it, about 35 degrees apart
+      }
       if (arg === 'kb') kbPlaced = false;
       if (arg === 'powers') { target.yaw -= 32*DEG; holo.open = false; }  // beside the view; the model steps aside
       const field = { yt: 'yt', wiki: 'wiki', web: 'web' }[arg];
@@ -721,8 +725,7 @@ function lookToClick(now) {
   if (settings.dwell && !drags.size && !carry && !hidden) {
     if (hit?.el) id = hit.win.id + ':' + [...hit.win.els[0].querySelectorAll('[data-act]')].indexOf(hit.el);
     else {
-      const page = onPage(hit);          // on a web page, wait longer and aim at one spot
-      if (page) { id = `page:${Math.round(page.u * 14)},${Math.round(page.v * 9)}`; hold = 2200; }
+      // Never on the page itself: a stray tap would pause or skip the video. Pinch there.
     }
   }
   const { progress, fire } = dwell(id, anglesFrom(ray), now, hold);

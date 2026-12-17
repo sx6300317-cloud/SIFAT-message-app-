@@ -35,6 +35,9 @@ your room, so do not walk while you are in it. Photos from [Poly Haven](https://
 **Full screen** is one view you can touch. Use it to set things up.
 
 ## Your view
+Windows sit about 1.5 m away and are not huge, like in a headset. Open a second window and it appears beside the first;
+turn your head to look at it.
+
 Windows are see-through, so your real hand and the room show behind them. **⚙ Window solidness** changes
 how much. If the room looks too close, lower **Camera zoom**.
 
