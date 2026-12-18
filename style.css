@@ -83,7 +83,7 @@ video { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-f
 .mono .reticle { display: none; }
 .win.tall .page-area { width: 510px; height: 801px; }
 .win.tall [data-arg="up"], .win.tall [data-arg="down"] { display: none; }
-.win[data-id="chrome"] { background: rgba(8, 26, 40, .25); }
+.win[data-id="chrome"], .win[data-id="chrome2"] { background: rgba(8, 26, 40, .25); }
 
 .win[data-id="home"], .win[data-id="dock"] { background: rgba(14, 16, 24, .82); border: 2px solid rgba(255,255,255,.18); border-radius: 36px; }
 .win[data-id="home"] .bar { background: none; }
@@ -93,3 +93,4 @@ video { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-f
 .tile-icon { width: 96px; height: 96px; border-radius: 26px; display: grid; place-items: center; font-size: 56px; font-weight: 800; box-shadow: 0 4px 14px rgba(0,0,0,.4); }
 .tile-name { font-size: 24px; }
 .win.tall .row { flex-wrap: wrap; }
+.win[data-id^="chrome"] .row { flex-wrap: wrap; }

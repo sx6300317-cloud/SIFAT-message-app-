@@ -34,7 +34,7 @@ public class MainActivity extends Activity {
     private static final String HOST = "com.sifat.xr";
     private static final int CAMERA = 1, FILE = 2;
     private WebView web;
-    private BrowserLayer browser;
+    private final BrowserLayer[] browsers = new BrowserLayer[2];   // two pages can be open side by side
     private ValueCallback<Uri[]> fileResult;
 
     @Override
@@ -42,10 +42,10 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         web = new WebView(this);
-        browser = new BrowserLayer(this);
+        for (int i = 0; i < browsers.length; i++) browsers[i] = new BrowserLayer(this);
         FrameLayout root = new FrameLayout(this);
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
-        root.addView(browser, new FrameLayout.LayoutParams(-1, -1));
+        for (BrowserLayer b : browsers) root.addView(b, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
         // Only our own page is ever loaded in `web`, so only it can use this.
         web.addJavascriptInterface(new Bridge(), "SifatBrowser");
@@ -114,26 +114,28 @@ public class MainActivity extends Activity {
 
     /** What the app's page may ask the real browser to do. */
     private class Bridge {
-        @JavascriptInterface
-        public void open(String url) { runOnUiThread(() -> browser.open(url)); }
+        private BrowserLayer at(int slot) { return browsers[Math.max(0, Math.min(browsers.length - 1, slot))]; }
 
         @JavascriptInterface
-        public void close() { runOnUiThread(() -> browser.close()); }
+        public void open(int slot, String url) { runOnUiThread(() -> at(slot).open(url)); }
 
         @JavascriptInterface
-        public void place(String json) { runOnUiThread(() -> browser.place(json)); }
+        public void close(int slot) { runOnUiThread(() -> at(slot).close()); }
 
         @JavascriptInterface
-        public void touch(String phase, float u, float v) { runOnUiThread(() -> browser.touch(phase, u, v)); }
+        public void place(int slot, String json) { runOnUiThread(() -> at(slot).place(json)); }
 
         @JavascriptInterface
-        public void type(String key) { runOnUiThread(() -> browser.type(key)); }
+        public void touch(int slot, String phase, float u, float v) { runOnUiThread(() -> at(slot).touch(phase, u, v)); }
 
         @JavascriptInterface
-        public String url() { return browser.current(); }
+        public void type(int slot, String key) { runOnUiThread(() -> at(slot).type(key)); }
 
         @JavascriptInterface
-        public void command(String name) { runOnUiThread(() -> browser.command(name)); }
+        public String url(int slot) { return at(slot).current(); }
+
+        @JavascriptInterface
+        public void command(int slot, String name) { runOnUiThread(() -> at(slot).command(name)); }
     }
 
     private void open() {
@@ -212,19 +214,19 @@ public class MainActivity extends Activity {
     protected void onPause() {
         super.onPause();
         web.onPause();
-        browser.pause();
+        for (BrowserLayer b : browsers) b.pause();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         web.onResume();
-        browser.resume();
+        for (BrowserLayer b : browsers) b.resume();
     }
 
     @Override
     protected void onDestroy() {
-        browser.destroy();
+        for (BrowserLayer b : browsers) b.destroy();
         web.destroy();
         super.onDestroy();
     }

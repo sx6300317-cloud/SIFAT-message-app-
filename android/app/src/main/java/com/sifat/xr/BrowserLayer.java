@@ -136,7 +136,18 @@ public class BrowserLayer extends FrameLayout {
         page.setPivotY(0);
     }
 
+    private boolean keepPlaying = true;
+    private final Runnable keepAlive = new Runnable() {
+        @Override
+        public void run() {
+            if (shown && keepPlaying && getVisibility() == View.VISIBLE) playVisible();
+            main.postDelayed(this, 1500);
+        }
+    };
+
     void open(String url) {
+        main.removeCallbacks(keepAlive);
+        main.postDelayed(keepAlive, 1500);     // a stray tap must not leave a reel paused
         if (!url.startsWith("https://")) return;
         shown = true;
         lastUrl = url;
@@ -271,6 +282,7 @@ public class BrowserLayer extends FrameLayout {
     void command(String name) {
         if (name.equals("back") && page.canGoBack()) page.goBack();
         else if (name.equals("reload")) page.reload();
+        else if (name.equals("keep")) keepPlaying = !keepPlaying;
         else if (name.equals("next")) swipe(true);
         else if (name.equals("prev")) swipe(false);
         else if (name.equals("up")) page.evaluateJavascript("window.scrollBy(0,-350)", null);

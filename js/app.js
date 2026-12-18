@@ -17,7 +17,13 @@ const store = {
 const settings = { fov: 56, sep: 64, cam: 48, dwell: true, opacity: 0.55, key: '', ...store.get('settings2', {}) };
 
 const stage = $('#stage');
-const native = window.SifatBrowser || null;     // the real browser inside the Android app
+const bridge = window.SifatBrowser || null;
+const native = bridge && {          // every call says which of the two browser windows it is for
+  open: (s, u) => bridge.open(s, u), close: s => bridge.close(s), place: (s, j) => bridge.place(s, j),
+  touch: (s, p, u, v) => bridge.touch(s, p, u, v), type: (s, k) => bridge.type(s, k),
+  command: (s, n) => bridge.command(s, n), url: s => bridge.url(s),
+};
+let activePage = null;              // the browser window that typing goes to     // the real browser inside the Android app
 const eyesEl = [...document.querySelectorAll('.eye')];
 const videos = [...document.querySelectorAll('video')];
 const cameras = [...document.querySelectorAll('.camera')];
@@ -67,7 +73,7 @@ function drawFields() {
   }
 }
 function type(ch) {
-  if (focused === 'page') return native.type(ch);
+  if (focused === 'page') return activePage && native.type(activePage.slot, ch);
   if (!focused) return;
   const f = fields[focused];
   if (ch === 'Backspace') f.value = f.value.slice(0, -1);
@@ -92,7 +98,10 @@ const yt = createWindow({ id: 'yt', title: 'YouTube', w: 800, h: 590, pitch: 8*D
 const wiki = createWindow({ id: 'wiki', title: 'Search', w: 760, h: 600, pitch: 8*DEG, scale: 1.3, dist: 1400 });
 const web = createWindow({ id: 'web', title: 'Web', w: 820, h: 620, pitch: 8*DEG, scale: 1.3, dist: 1400 });
 const chrome = createWindow({ id: 'chrome', title: 'Browser', w: 924, h: 728, pitch: 0, scale: 1.15, dist: 1400 });
-chrome.flat = true;
+chrome.flat = true; chrome.slot = 0;
+const chrome2 = createWindow({ id: 'chrome2', title: 'Browser 2', w: 924, h: 728, pitch: 0, scale: 1.15, dist: 1400 });
+chrome2.flat = true; chrome2.slot = 1;
+const browsers = [chrome, chrome2];
 const games = createWindow({ id: 'games', title: 'Games', w: 560, h: 640, pitch: 6*DEG, scale: 1.25, dist: 1400 });
 const pw = createWindow({ id: 'powers', title: 'Animation', w: 620, h: 420, yaw: 34*DEG, pitch: 4*DEG, scale: 1, dist: 1400 });
 const kb = createWindow({ id: 'kb', title: 'Keyboard', w: 820, h: 376, pitch: -15*DEG, scale: .93, dist: 900 });
@@ -131,23 +140,32 @@ for (const b of home.bodies) {
 for (const b of dock.bodies) b.append(row(btn('⌂ Apps', 'open', 'home'), btn('⌨', 'open', 'kb'), btn('👁 Peek', 'peek'), btn('⟳ Center', 'recenter'), btn('⚙', 'open', 'set')));
 
 // Reels (TikTok, Shorts) want a tall window; ordinary videos and sites want a wide one.
-function setShape(tall) {
-  chrome.tall = tall;
-  chrome.w = tall ? 540 : 924; chrome.h = tall ? 1010 : 728; chrome.scale = tall ? .82 : 1.15;
-  for (const el of chrome.els) { el.style.width = chrome.w + 'px'; el.style.height = chrome.h + 'px'; el.classList.toggle('tall', tall); }
+function setShape(win, tall) {
+  win.tall = tall;
+  win.w = tall ? 540 : 924; win.h = tall ? 1010 : 728; win.scale = tall ? .82 : 1.15;
+  for (const el of win.els) { el.style.width = win.w + 'px'; el.style.height = win.h + 'px'; el.classList.toggle('tall', tall); }
 }
 const isReels = u => /tiktok\.com|youtube\.com\/shorts|facebook\.com\/reel|instagram\.com\/reel/.test(u);
-let lastKind = null;
 setInterval(() => {
-  if (!native || !chrome.open || !native.url) return;
-  const kind = isReels(native.url() || '');
-  if (kind !== lastKind) { lastKind = kind; setShape(kind); }
+  if (!native) return;
+  for (const win of browsers) {
+    if (!win.open) continue;
+    const kind = isReels(native.url(win.slot) || '');
+    if (kind !== win.lastKind) { win.lastKind = kind; setShape(win, kind); }
+  }
 }, 700);
+// A window that loads or reloads comes to where you are looking; one that was there steps left.
+function bringAhead(win) {
+  openWindow(win, q); win.pitch = 0;
+  const other = browsers.find(b => b !== win && b.open);
+  if (other && Math.abs(Math.atan2(Math.sin(win.yaw - other.yaw), Math.cos(win.yaw - other.yaw))) < 0.6) other.yaw = win.yaw - 0.85;
+  if (home.open) home.yaw = Math.min(...browsers.filter(b => b.open).map(b => b.yaw)) - 0.8;
+}
 
 /* Browser window: the page itself is drawn by Android on top of the empty area. */
-for (const b of chrome.bodies) {
+for (const b of browsers.flatMap(w => w.bodies)) {
   b.append(row(btn('◀', 'page-cmd', 'back'), btn('⟳', 'page-cmd', 'reload'), btn('⌂ Apps', 'open', 'home'),
-    btn('▯ Shape', 'page-shape'), btn('⏮ Prev', 'page-cmd', 'prev'), btn('⏭ Next', 'page-cmd', 'next'), btn('▲', 'page-cmd', 'up'), btn('▼', 'page-cmd', 'down'), btn('⌨', 'page-type')),
+    btn('▯ Shape', 'page-shape'), btn('⏮ Prev', 'page-cmd', 'prev'), btn('⏭ Next', 'page-cmd', 'next'), btn('▲', 'page-cmd', 'up'), btn('▼', 'page-cmd', 'down'), btn('⏯ Auto', 'page-cmd', 'keep'), btn('⌨', 'page-type')),
     box('page-area'));
 }
 
@@ -423,7 +441,7 @@ function closeWindow(win) {
   if (win === model3d) { holo.open = false; $('#pick').hidden = true; if (pw.open) closeWindow(pw); }
   if (win === games) { game = ''; clearBubbles(); }
   if (win === pw) { effects.clear(); moves = createMoves(); holo.open = model3d.open; }
-  if (win === chrome) { native?.close(); if (focused === 'page') focused = null; }
+  if (win.slot != null) { native?.close(win.slot); win.url = ''; if (focused === 'page' && activePage === win) focused = null; }
   if (win === kb && focused === 'page') focused = null;
 }
 function act(name, arg, win) {
@@ -432,9 +450,9 @@ function act(name, arg, win) {
     case 'open': {
       const target = byId(arg);
       if (target.open && arg === 'kb') return closeWindow(target);
-      const others = windows.filter(w => w.open && w !== target && !w.toy && ['yt', 'wiki', 'web', 'chrome', 'games', 'm3d'].includes(w.id)).length;
+      const others = windows.filter(w => w.open && w !== target && !w.toy && ['yt', 'wiki', 'web', 'chrome', 'chrome2', 'games', 'm3d'].includes(w.id)).length;
       openWindow(arg === 'home' ? target : target, arg === 'home' ? null : q);
-      if (arg === 'home') { const f = chrome.open ? chrome : windows.find(w => w.open && w !== home && w !== dock && !w.toy); target.yaw = f ? f.yaw - 0.8 : 0; }
+      if (arg === 'home') { const f = browsers.find(b => b.open) || windows.find(w => w.open && w !== home && w !== dock && !w.toy); target.yaw = f ? f.yaw - 0.8 : 0; }
       if (others && ['yt', 'wiki', 'web', 'chrome', 'games'].includes(arg)) {
         target.yaw += (others % 2 ? -1 : 1) * Math.ceil(others / 2) * 0.62;     // next to it, about 35 degrees apart
       }
@@ -448,15 +466,18 @@ function act(name, arg, win) {
     }
     case 'close': return closeWindow(win);
     case 'browse': {
-      lastKind = null;
-      if (!chrome.open) { openWindow(chrome, q); chrome.pitch = 0; }     // straight ahead, and it stays where it was put
-      if (home.open) home.yaw = chrome.yaw - 0.8;                      // the app list steps to the left and stays
-      return native.open(arg);
+      const host = new URL(arg).host.replace(/^(m|www)\./, '');
+      // The same site opens in its own window again; a different site takes a free window, so two can be open together.
+      const win2 = browsers.find(b => b.open && b.url && b.url.includes(host)) || browsers.find(b => !b.open)
+        || browsers.reduce((a, b) => (a.z < b.z ? a : b));
+      win2.url = arg; win2.lastKind = null; activePage = win2;
+      bringAhead(win2);
+      return native.open(win2.slot, arg);
     }
     case 'animation': act('open', 'm3d'); act('open', 'powers'); return;
-    case 'page-cmd': return native.command(arg);
-    case 'page-shape': return setShape(!chrome.tall);
-    case 'page-type': focused = 'page'; openWindow(kb, q); kbPlaced = false; return drawFields();
+    case 'page-cmd': if (arg === 'reload') bringAhead(win); activePage = win; return native.command(win.slot, arg);
+    case 'page-shape': return setShape(win, !win.tall);
+    case 'page-type': focused = 'page'; activePage = win; openWindow(kb, q); kbPlaced = false; return drawFields();
     case 'game': return startGame(arg);
     case 'ttt': return playSquare(+arg);
     case 'mem': return flip(+arg);
@@ -511,16 +532,16 @@ function hitHolo(ray) {
 
 const drags = new Map();   // one entry per active pinch / press
 // Where on the web page a hit on the browser window lands (0..1), or null outside the page.
-function pageArea() {
-  const el = chrome.els[0].querySelector('.page-area');
+function pageArea(win) {
+  const el = win.els[0].querySelector('.page-area');
   let x = 0, y = 0;
-  for (let n = el; n && n !== chrome.els[0]; n = n.offsetParent) { x += n.offsetLeft; y += n.offsetTop; }
+  for (let n = el; n && n !== win.els[0]; n = n.offsetParent) { x += n.offsetLeft; y += n.offsetTop; }
   return { x, y, w: el.offsetWidth, h: el.offsetHeight };
 }
 function onPage(hit) {
-  if (!native || hit?.win !== chrome || hit.el) return null;
-  const a = pageArea(), u = (hit.x - a.x) / a.w, v = (hit.y - a.y) / a.h;
-  return u >= 0 && u <= 1 && v >= 0 && v <= 1 ? { u, v } : null;
+  if (!native || hit?.win?.slot == null || hit.el) return null;
+  const a = pageArea(hit.win), u = (hit.x - a.x) / a.w, v = (hit.y - a.y) / a.h;
+  return u >= 0 && u <= 1 && v >= 0 && v <= 1 ? { u, v, win: hit.win } : null;
 }
 function startStretch(target) {
   const pair = [...drags.values()].filter(d => d.target === target);
@@ -537,8 +558,8 @@ function press(id, x, y, size = 0) {
     focusWindow(hit.win);
     if (hit.el) return act(hit.el.dataset.act, hit.el.dataset.arg, hit.win);
     const at = onPage(hit);
-    if (at) { drags.set(id, { page: true, v0: at.v, ...at }); return native.touch('down', at.u, at.v); }
-    if (![chrome, home, dock].includes(hit.win) || hit.onBar) grab(hit.win);
+    if (at) { activePage = at.win; drags.set(id, { page: true, v0: at.v, ...at }); return native.touch(at.win.slot, 'down', at.u, at.v); }
+    if (![...browsers, home, dock].includes(hit.win) || hit.onBar) grab(hit.win);
   } else if (hitHolo(ray)) grab(holo);
 }
 function move(id, x, y, size = 0) {
@@ -546,7 +567,7 @@ function move(id, x, y, size = 0) {
   if (!d) return;
   if (d.page) {
     const at = onPage(pick(rayAt(x, y)));
-    if (at) { Object.assign(d, at); native.touch('move', at.u, Math.max(0, Math.min(1, d.v0 + (at.v - d.v0) * 2.2))); }
+    if (at && at.win === d.win) { Object.assign(d, at); native.touch(d.win.slot, 'move', at.u, Math.max(0, Math.min(1, d.v0 + (at.v - d.v0) * 2.2))); }
     return;
   }
   d.x = x; d.y = y;
@@ -566,7 +587,7 @@ function release(id) {
   const gone = drags.get(id);
   if (!gone) return;
   drags.delete(id);
-  if (gone.page) return native.touch('up', gone.u, Math.max(0, Math.min(1, gone.v0 + (gone.v - gone.v0) * 2.2)));
+  if (gone.page) return native.touch(gone.win.slot, 'up', gone.u, Math.max(0, Math.min(1, gone.v0 + (gone.v - gone.v0) * 2.2)));
   for (const d of drags.values()) {          // the other hand carries on without a jump
     if (d.target !== gone.target) continue;
     const at = anglesFrom(rayAt(d.x, d.y));
@@ -581,7 +602,7 @@ function select() {
   const p = aim(), ray = rayAt(p.x, p.y), hit = pick(ray);
   if (hit?.el) return act(hit.el.dataset.act, hit.el.dataset.arg, hit.win);
   const at = onPage(hit);
-  if (at) { native.touch('down', at.u, at.v); return native.touch('up', at.u, at.v); }
+  if (at) { activePage = at.win; native.touch(at.win.slot, 'down', at.u, at.v); return native.touch(at.win.slot, 'up', at.u, at.v); }
   if (hit?.onBar) { focusWindow(hit.win); carry = hit.win; toast('Turn your head to move it. Press again to drop.'); }
   else if (hit) focusWindow(hit.win);
   else if (hitHolo(ray)) carry = holo;
@@ -834,30 +855,34 @@ function eyeView(eyeOffset) {
 
 let tick = 0, holoShown = false, placed = '';
 const eyeOffset = i => stereo ? (i ? 1 : -1) * settings.sep / 2 : 0;
+const placedBy = ['', ''];
 function placeBrowser() {
   const W = stage.clientWidth, H = stage.clientHeight;
-  let msg = { visible: false, eyes: [] };
-  if (chrome.open && !hidden) {
-    const area = pageArea();
-    const eyes = boxes.map((o, i) => {
-      const frac = b => [(b.x + o.x) / W, (b.y + o.y) / H, b.w / W, b.h / H].map(v => +v.toFixed(4));
-      const at = flatSpot(chrome, eyeOffset(i));
-      const box = at && { x: at.x + (area.x - chrome.w / 2) * at.k, y: at.y + (area.y - chrome.h / 2) * at.k, w: area.w * at.k, h: area.h * at.k };
-      // Windows nearer than the browser must stay on top of the page.
-      const cover = windows.filter(w => w.open && w !== chrome && rank(w) > rank(chrome))
-        .map(w => windowBox(w, 0, 0, w.w, w.h, q, eyeOffset(i), focal, eyeW, eyeH)).filter(Boolean).map(frac);
-      return box && { box: frac(box), lens: frac({ x: 0, y: 0, w: eyeW, h: eyeH }), cover };
-    });
-    if (eyes.every(Boolean)) {
-      const at = lastHands.length && lastHands[0].pinch ? videoToEye(lastHands[0]) : aim();
-      const over = onPage(pick(rayAt(at.x, at.y)));
-      msg = { visible: true, tall: !!chrome.tall, eyes, alpha: +Math.min(1, .4 + settings.opacity * .8).toFixed(2), dot: over && stereo ? [+over.u.toFixed(3), +over.v.toFixed(3)] : null };
+  const at0 = lastHands.length && lastHands[0].pinch ? videoToEye(lastHands[0]) : aim();
+  const overAny = onPage(pick(rayAt(at0.x, at0.y)));
+  for (const win of browsers) {
+    let msg = { visible: false, eyes: [] };
+    if (win.open && !hidden) {
+      const area = pageArea(win);
+      const eyes = boxes.map((o, i) => {
+        const frac = b => [(b.x + o.x) / W, (b.y + o.y) / H, b.w / W, b.h / H].map(v => +v.toFixed(4));
+        const at = flatSpot(win, eyeOffset(i));
+        const box = at && { x: at.x + (area.x - win.w / 2) * at.k, y: at.y + (area.y - win.h / 2) * at.k, w: area.w * at.k, h: area.h * at.k };
+        // Windows nearer than the browser must stay on top of the page.
+        const cover = windows.filter(w => w.open && w !== win && rank(w) > rank(win))
+          .map(w => windowBox(w, 0, 0, w.w, w.h, q, eyeOffset(i), focal, eyeW, eyeH)).filter(Boolean).map(frac);
+        return box && { box: frac(box), lens: frac({ x: 0, y: 0, w: eyeW, h: eyeH }), cover };
+      });
+      if (eyes.every(Boolean)) {
+        const over = overAny && overAny.win === win ? overAny : null;
+        msg = { visible: true, tall: !!win.tall, eyes, alpha: +Math.min(1, .4 + settings.opacity * .8).toFixed(2), dot: over && stereo ? [+over.u.toFixed(3), +over.v.toFixed(3)] : null };
+      }
     }
+    const next = JSON.stringify(msg);
+    // Keep sending while two eyes are shown, so the right eye's copy stays live.
+    if (next !== placedBy[win.slot] || (msg.visible && msg.eyes.length === 2)) native.place(win.slot, next);
+    placedBy[win.slot] = next;
   }
-  const next = JSON.stringify(msg);
-  // Keep sending while two eyes are shown, so the right eye's copy stays live.
-  if (next !== placed || (msg.visible && msg.eyes.length === 2)) native.place(next);
-  placed = next;
 }
 function frame(now) {
   const base = sensorQ ? qMul(recenterQ, sensorQ) : [0, 0, 0, 1];
