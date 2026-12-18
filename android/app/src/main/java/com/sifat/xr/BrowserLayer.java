@@ -42,7 +42,10 @@ import java.util.List;
  */
 @SuppressLint("ViewConstructor")
 public class BrowserLayer extends FrameLayout {
-    private static final int PAGE_W = 1080, PAGE_H = 672;
+    private int pageW = 1080, pageH = 672;
+    private boolean tall = false;
+    private volatile String current = "";
+    String current() { return current; }
 
     private final Activity activity;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -110,6 +113,11 @@ public class BrowserLayer extends FrameLayout {
             }
 
             @Override
+            public void doUpdateVisitedHistory(WebView view, String url, boolean isReload) {
+                current = url == null ? "" : url;
+            }
+
+            @Override
             public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
                 // The page's process ran out of memory or crashed. Start it again instead of closing.
                 main.post(() -> {
@@ -123,7 +131,7 @@ public class BrowserLayer extends FrameLayout {
         });
 
         left.removeAllViews();
-        left.addView(page, new FrameLayout.LayoutParams(PAGE_W, PAGE_H));
+        left.addView(page, new FrameLayout.LayoutParams(pageW, pageH));
         page.setPivotX(0);
         page.setPivotY(0);
     }
@@ -155,12 +163,19 @@ public class BrowserLayer extends FrameLayout {
             }
             setVisibility(View.VISIBLE);
             twoEyes = eyes.length() == 2;
+            boolean wantTall = o.optBoolean("tall", false);
+            if (wantTall != tall) {      // reels are tall, videos are wide: give the page the matching screen shape
+                tall = wantTall;
+                pageW = tall ? 510 : 1080;
+                pageH = tall ? 801 : 672;
+                page.setLayoutParams(new FrameLayout.LayoutParams(pageW, pageH));
+            }
             JSONObject a = eyes.getJSONObject(0);
             RectF box = rect(a.getJSONArray("box"));
             page.setTranslationX(box.left);
             page.setTranslationY(box.top);
-            page.setScaleX(box.width() / PAGE_W);
-            page.setScaleY(box.height() / PAGE_H);
+            page.setScaleX(box.width() / pageW);
+            page.setScaleY(box.height() / pageH);
             left.clip(rect(a.getJSONArray("lens")), rects(a.getJSONArray("cover")));
             JSONArray dot = o.optJSONArray("dot");
             left.dot(dot == null ? null : new float[]{
@@ -231,7 +246,7 @@ public class BrowserLayer extends FrameLayout {
             downTime = now;
             page.requestFocus();
         }
-        MotionEvent e = MotionEvent.obtain(downTime, now, action, u * PAGE_W, v * PAGE_H, 0);
+        MotionEvent e = MotionEvent.obtain(downTime, now, action, u * pageW, v * pageH, 0);
         e.setSource(InputDevice.SOURCE_TOUCHSCREEN);
         page.dispatchTouchEvent(e);
         e.recycle();
@@ -271,8 +286,8 @@ public class BrowserLayer extends FrameLayout {
             main.postDelayed(() -> {
                 long now = SystemClock.uptimeMillis();
                 int action = step == 0 ? MotionEvent.ACTION_DOWN : step == 14 ? MotionEvent.ACTION_UP : MotionEvent.ACTION_MOVE;
-                float y = (from + (to - from) * step / 14f) * PAGE_H;
-                MotionEvent e = MotionEvent.obtain(start, now, action, PAGE_W / 2f, y, 0);
+                float y = (from + (to - from) * step / 14f) * pageH;
+                MotionEvent e = MotionEvent.obtain(start, now, action, pageW / 2f, y, 0);
                 e.setSource(InputDevice.SOURCE_TOUCHSCREEN);
                 page.dispatchTouchEvent(e);
                 e.recycle();

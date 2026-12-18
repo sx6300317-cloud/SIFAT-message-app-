@@ -130,6 +130,9 @@ public class MainActivity extends Activity {
         public void type(String key) { runOnUiThread(() -> browser.type(key)); }
 
         @JavascriptInterface
+        public String url() { return browser.current(); }
+
+        @JavascriptInterface
         public void command(String name) { runOnUiThread(() -> browser.command(name)); }
     }
 

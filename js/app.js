@@ -91,7 +91,7 @@ const dock = createWindow({ id: 'dock', title: '', w: 620, h: 70, pitch: -17*DEG
 const yt = createWindow({ id: 'yt', title: 'YouTube', w: 800, h: 590, pitch: 8*DEG, scale: 1.3, dist: 1400 });
 const wiki = createWindow({ id: 'wiki', title: 'Search', w: 760, h: 600, pitch: 8*DEG, scale: 1.3, dist: 1400 });
 const web = createWindow({ id: 'web', title: 'Web', w: 820, h: 620, pitch: 8*DEG, scale: 1.3, dist: 1400 });
-const chrome = createWindow({ id: 'chrome', title: 'Browser', w: 924, h: 728, pitch: 4*DEG, scale: 1.15, dist: 1400 });
+const chrome = createWindow({ id: 'chrome', title: 'Browser', w: 924, h: 728, pitch: 0, scale: 1.15, dist: 1400 });
 chrome.flat = true;
 const games = createWindow({ id: 'games', title: 'Games', w: 560, h: 640, pitch: 6*DEG, scale: 1.25, dist: 1400 });
 const pw = createWindow({ id: 'powers', title: 'Animation', w: 620, h: 420, yaw: 34*DEG, pitch: 4*DEG, scale: 1, dist: 1400 });
@@ -130,10 +130,24 @@ for (const b of home.bodies) {
 }
 for (const b of dock.bodies) b.append(row(btn('⌂ Apps', 'open', 'home'), btn('⌨', 'open', 'kb'), btn('👁 Peek', 'peek'), btn('⟳ Center', 'recenter'), btn('⚙', 'open', 'set')));
 
+// Reels (TikTok, Shorts) want a tall window; ordinary videos and sites want a wide one.
+function setShape(tall) {
+  chrome.tall = tall;
+  chrome.w = tall ? 540 : 924; chrome.h = tall ? 1010 : 728; chrome.scale = tall ? .82 : 1.15;
+  for (const el of chrome.els) { el.style.width = chrome.w + 'px'; el.style.height = chrome.h + 'px'; el.classList.toggle('tall', tall); }
+}
+const isReels = u => /tiktok\.com|youtube\.com\/shorts|facebook\.com\/reel|instagram\.com\/reel/.test(u);
+let lastKind = null;
+setInterval(() => {
+  if (!native || !chrome.open || !native.url) return;
+  const kind = isReels(native.url() || '');
+  if (kind !== lastKind) { lastKind = kind; setShape(kind); }
+}, 700);
+
 /* Browser window: the page itself is drawn by Android on top of the empty area. */
 for (const b of chrome.bodies) {
   b.append(row(btn('◀', 'page-cmd', 'back'), btn('⟳', 'page-cmd', 'reload'), btn('⌂ Apps', 'open', 'home'),
-    btn('⏮ Prev', 'page-cmd', 'prev'), btn('⏭ Next', 'page-cmd', 'next'), btn('▲', 'page-cmd', 'up'), btn('▼', 'page-cmd', 'down'), btn('⌨', 'page-type')),
+    btn('▯ Shape', 'page-shape'), btn('⏮ Prev', 'page-cmd', 'prev'), btn('⏭ Next', 'page-cmd', 'next'), btn('▲', 'page-cmd', 'up'), btn('▼', 'page-cmd', 'down'), btn('⌨', 'page-type')),
     box('page-area'));
 }
 
@@ -434,12 +448,14 @@ function act(name, arg, win) {
     }
     case 'close': return closeWindow(win);
     case 'browse': {
+      lastKind = null;
       if (!chrome.open) { openWindow(chrome, q); chrome.pitch = 0; }     // straight ahead, and it stays where it was put
       if (home.open) home.yaw = chrome.yaw - 0.8;                      // the app list steps to the left and stays
       return native.open(arg);
     }
     case 'animation': act('open', 'm3d'); act('open', 'powers'); return;
     case 'page-cmd': return native.command(arg);
+    case 'page-shape': return setShape(!chrome.tall);
     case 'page-type': focused = 'page'; openWindow(kb, q); kbPlaced = false; return drawFields();
     case 'game': return startGame(arg);
     case 'ttt': return playSquare(+arg);
@@ -521,8 +537,8 @@ function press(id, x, y, size = 0) {
     focusWindow(hit.win);
     if (hit.el) return act(hit.el.dataset.act, hit.el.dataset.arg, hit.win);
     const at = onPage(hit);
-    if (at) { drags.set(id, { page: true, ...at }); return native.touch('down', at.u, at.v); }
-    if (hit.win !== chrome || hit.onBar) grab(hit.win);
+    if (at) { drags.set(id, { page: true, v0: at.v, ...at }); return native.touch('down', at.u, at.v); }
+    if (![chrome, home, dock].includes(hit.win) || hit.onBar) grab(hit.win);
   } else if (hitHolo(ray)) grab(holo);
 }
 function move(id, x, y, size = 0) {
@@ -530,7 +546,7 @@ function move(id, x, y, size = 0) {
   if (!d) return;
   if (d.page) {
     const at = onPage(pick(rayAt(x, y)));
-    if (at) { Object.assign(d, at); native.touch('move', at.u, at.v); }
+    if (at) { Object.assign(d, at); native.touch('move', at.u, Math.max(0, Math.min(1, d.v0 + (at.v - d.v0) * 2.2))); }
     return;
   }
   d.x = x; d.y = y;
@@ -544,13 +560,13 @@ function move(id, x, y, size = 0) {
   const a = anglesFrom(rayAt(x, y));
   d.target.yaw = a.yaw + d.dyaw;
   d.target.pitch = Math.max(-1.3, Math.min(1.3, a.pitch + d.dpitch));
-  if (d.size && d.size0) d.target.dist = Math.max(350, Math.min(3000, d.dist0 * (d.size0 / d.size) ** 2));
+  if (d.size && d.size0) d.target.dist = Math.max(350, Math.min(3000, d.dist0 * Math.max(.7, Math.min(1.4, d.size0 / d.size))));
 }
 function release(id) {
   const gone = drags.get(id);
   if (!gone) return;
   drags.delete(id);
-  if (gone.page) return native.touch('up', gone.u, gone.v);
+  if (gone.page) return native.touch('up', gone.u, Math.max(0, Math.min(1, gone.v0 + (gone.v - gone.v0) * 2.2)));
   for (const d of drags.values()) {          // the other hand carries on without a jump
     if (d.target !== gone.target) continue;
     const at = anglesFrom(rayAt(d.x, d.y));
@@ -754,7 +770,7 @@ function lookToClick(now) {
   const p = aim(), ray = rayAt(p.x, p.y), hit = pick(ray);
   let id = null, hold = 1500, depth = null;
   if (hit) depth = hit.win.dist;
-  if (settings.dwell && !drags.size && !carry && !hidden) {
+  if (stereo && settings.dwell && !drags.size && !carry && !hidden) {
     if (hit?.el) id = hit.win.id + ':' + [...hit.win.els[0].querySelectorAll('[data-act]')].indexOf(hit.el);
     else {
       // Never on the page itself: a stray tap would pause or skip the video. Pinch there.
@@ -835,7 +851,7 @@ function placeBrowser() {
     if (eyes.every(Boolean)) {
       const at = lastHands.length && lastHands[0].pinch ? videoToEye(lastHands[0]) : aim();
       const over = onPage(pick(rayAt(at.x, at.y)));
-      msg = { visible: true, eyes, alpha: +Math.min(1, .4 + settings.opacity * .8).toFixed(2), dot: over ? [+over.u.toFixed(3), +over.v.toFixed(3)] : null };
+      msg = { visible: true, tall: !!chrome.tall, eyes, alpha: +Math.min(1, .4 + settings.opacity * .8).toFixed(2), dot: over && stereo ? [+over.u.toFixed(3), +over.v.toFixed(3)] : null };
     }
   }
   const next = JSON.stringify(msg);
