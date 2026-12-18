@@ -1,10 +1,10 @@
 // Small pieces of view logic that can be tested on their own.
 
-// Where the camera picture goes. `zoom` 1 fills the view; smaller shows more of the room.
-export function cameraFrame(vw, vh, eyeW, eyeH, zoom) {
-  const fill = Math.max(eyeW / vw, eyeH / vh), whole = Math.min(eyeW / vw, eyeH / vh);
-  const s = Math.max(whole, fill * zoom);
-  return { x: (eyeW - vw * s) / 2, y: (eyeH - vh * s) / 2, w: vw * s, h: vh * s };
+// Where the camera picture goes. The camera sees `camFov` degrees top to bottom; the screen shows
+// `focal` pixels per unit of view, so the picture is drawn exactly that size: not zoomed in.
+export function cameraFrame(vw, vh, eyeW, eyeH, focal, camFov) {
+  const h = 2 * focal * Math.tan(camFov * Math.PI / 360), w = h * vw / vh;
+  return { x: (eyeW - w) / 2, y: (eyeH - h) / 2, w, h };
 }
 
 // "Look at it to click it": keep the centre dot on one thing and it clicks by itself.

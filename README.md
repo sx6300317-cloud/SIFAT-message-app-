@@ -34,6 +34,11 @@ your room, so do not walk while you are in it. Photos from [Poly Haven](https://
 
 **Full screen** is one view you can touch. Use it to set things up.
 
+## Apps
+The launcher shows **YouTube, TikTok, Facebook, Google**, Games, 3D, Search and Settings. In the browser window use
+**⏮ Prev / ⏭ Next** to move between Shorts and Reels. TikTok and Facebook may ask you to sign in or open their app;
+the app cannot open other apps, so use their website.
+
 ## Your view
 Windows sit about 1.5 m away and are not huge, like in a headset. Open a second window and it appears beside the first;
 turn your head to look at it.

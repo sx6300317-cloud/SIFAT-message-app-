@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import { cameraFrame, createDwell } from '../js/view.js';
 import { createSmoother } from '../js/filter.js';
 
-test('camera picture fills the view at zoom 1 and never shrinks past the whole picture', () => {
-  assert.equal(cameraFrame(1280, 720, 400, 400, 1).h, 400);
-  assert.equal(Math.round(cameraFrame(1280, 720, 400, 400, .1).w), 400);
+test('camera picture is drawn at the size the camera really sees', () => {
+  const f = 500, small = cameraFrame(1280, 720, 800, 600, f, 40), big = cameraFrame(1280, 720, 800, 600, f, 60);
+  assert.ok(Math.abs(small.h - 2 * f * Math.tan(20 * Math.PI / 180)) < 1e-6);
+  assert.ok(big.h > small.h && Math.abs(small.w / small.h - 16 / 9) < 1e-6);
 });
 test('looking at one thing clicks it once', () => {
   const dwell = createDwell(), look = { yaw: 0, pitch: 0 };

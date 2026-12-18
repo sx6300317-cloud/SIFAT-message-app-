@@ -14,7 +14,7 @@ const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem('xr.' + k)) ?? d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem('xr.' + k, JSON.stringify(v)); } catch { /* private mode */ } },
 };
-const settings = { fov: 68, sep: 64, view: 1, dwell: true, opacity: 0.55, key: '', ...store.get('settings', {}) };
+const settings = { fov: 56, sep: 64, cam: 48, dwell: true, opacity: 0.55, key: '', ...store.get('settings2', {}) };
 
 const stage = $('#stage');
 const native = window.SifatBrowser || null;     // the real browser inside the Android app
@@ -86,7 +86,8 @@ async function paste() {
 }
 
 /* ---------- windows ---------- */
-const home = createWindow({ id: 'home', title: 'Home', w: 1040, h: 138, pitch: -25*DEG, scale: .81, dist: 1100, closable: false });
+const home = createWindow({ id: 'home', title: 'Apps', w: 760, h: 470, pitch: -2*DEG, scale: 1.65, dist: 1400 });
+const dock = createWindow({ id: 'dock', title: '', w: 620, h: 70, pitch: -17*DEG, scale: 1.1, dist: 1100, bar: false });
 const yt = createWindow({ id: 'yt', title: 'YouTube', w: 800, h: 590, pitch: 8*DEG, scale: 1.3, dist: 1400 });
 const wiki = createWindow({ id: 'wiki', title: 'Search', w: 760, h: 600, pitch: 8*DEG, scale: 1.3, dist: 1400 });
 const web = createWindow({ id: 'web', title: 'Web', w: 820, h: 620, pitch: 8*DEG, scale: 1.3, dist: 1400 });
@@ -103,17 +104,32 @@ const row = (...items) => { const d = document.createElement('div'); d.className
 const box = cls => { const d = document.createElement('div'); d.className = cls; return d; };
 const text = (s, cls = 'note') => { const d = box(cls); d.textContent = s; return d; };
 
-for (const b of home.bodies) b.append(row(
-  btn('▶ YouTube', native ? 'browse' : 'open', native ? 'https://m.youtube.com' : 'yt'),
-  btn('🔍 Search', 'open', 'wiki'),
-  btn(native ? '🌐 Google' : '🌐 Web', native ? 'browse' : 'open', native ? 'https://www.google.com' : 'web'),
-  btn('🎮 Games', 'open', 'games'), btn('◈ 3D', 'open', 'm3d'), btn('⌨', 'open', 'kb'),
-  btn('👁 Peek', 'peek'), btn('⟳ Center', 'recenter'), btn('⚙', 'open', 'set')));
+const TILES = [
+  ['▶', 'YouTube', '#e62117', native ? 'browse' : 'open', native ? 'https://m.youtube.com' : 'yt'],
+  ['♪', 'TikTok', '#101018', native ? 'browse' : 'open', native ? 'https://www.tiktok.com' : 'web'],
+  ['f', 'Facebook', '#1877f2', native ? 'browse' : 'open', native ? 'https://m.facebook.com' : 'web'],
+  ['G', 'Google', '#ffffff', native ? 'browse' : 'open', native ? 'https://www.google.com' : 'web'],
+  ['🎮', 'Games', '#2a2f45', 'open', 'games'],
+  ['◈', '3D', '#2a2f45', 'open', 'm3d'],
+  ['🔍', 'Search', '#2a2f45', 'open', 'wiki'],
+  ['⚙', 'Settings', '#2a2f45', 'open', 'set'],
+];
+for (const b of home.bodies) {
+  const grid = box('tiles');
+  for (const [icon, name, color, action, arg] of TILES) {
+    const t = btn('', action, arg, 'tile');
+    const i = box('tile-icon'); i.textContent = icon; i.style.background = color; i.style.color = color === '#ffffff' ? '#4285f4' : '#fff';
+    const n = box('tile-name'); n.textContent = name;
+    t.append(i, n); grid.append(t);
+  }
+  b.append(grid);
+}
+for (const b of dock.bodies) b.append(row(btn('⌂ Apps', 'open', 'home'), btn('⌨', 'open', 'kb'), btn('👁 Peek', 'peek'), btn('⟳ Center', 'recenter'), btn('⚙', 'open', 'set')));
 
 /* Browser window: the page itself is drawn by Android on top of the empty area. */
 for (const b of chrome.bodies) {
-  b.append(row(btn('◀ Back', 'page-cmd', 'back'), btn('⟳', 'page-cmd', 'reload'), btn('▶ YouTube', 'browse', 'https://m.youtube.com'),
-    btn('G Google', 'browse', 'https://www.google.com'), btn('▲', 'page-cmd', 'up'), btn('▼', 'page-cmd', 'down'), btn('⌨ Type', 'page-type')),
+  b.append(row(btn('◀', 'page-cmd', 'back'), btn('⟳', 'page-cmd', 'reload'), btn('⌂ Apps', 'open', 'home'),
+    btn('⏮ Prev', 'page-cmd', 'prev'), btn('⏭ Next', 'page-cmd', 'next'), btn('▲', 'page-cmd', 'up'), btn('▼', 'page-cmd', 'down'), btn('⌨', 'page-type')),
     box('page-area'));
 }
 
@@ -292,7 +308,7 @@ const rows = ['1234567890', 'qwertyuiop', 'asdfghjkl', 'zxcvbnm.-_', ['⇧', 'sp
 for (const b of kb.bodies) for (const r of rows) b.append(row(...[...r].map(k => btn(k, 'key', k, 'key' + (k === 'space' ? ' wide' : '')))));
 
 /* Settings */
-const sliders = [['view', 'Camera zoom (− looks farther)', .05, .4, 1.2], ['fov', 'View width', 5, 50, 100], ['sep', 'Eye depth', 5, 0, 90], ['opacity', 'Window solidness', .08, .2, 1]];
+const sliders = [['cam', 'Room size (+ = farther away)', 4, 25, 110], ['fov', 'View width', 5, 50, 100], ['sep', 'Eye depth', 5, 0, 90], ['opacity', 'Window solidness', .08, .2, 1]];
 for (const b of set.bodies) {
   for (const [k, label] of sliders) b.append(row(text(label, 'label'), btn('−', 'adjust', k + ':-1'), btn('+', 'adjust', k + ':1')));
   b.append(row(fieldEl('key'), btn('Paste', 'paste', 'key'), btn('Save', 'go', 'key')),
@@ -378,7 +394,7 @@ function drawEffects(now) {
 }
 
 /* ---------- actions ---------- */
-function save() { store.set('settings', settings); applySettings(); }
+function save() { store.set('settings2', settings); applySettings(); }
 const byId = id => windows.find(w => w.id === id);
 function closeWindow(win) {
   win.open = false;
@@ -397,9 +413,11 @@ function act(name, arg, win) {
   switch (name) {
     case 'open': {
       const target = byId(arg);
+      if (arg !== 'home' && arg !== 'kb' && arg !== 'set') closeWindow(home);
       if (target.open && arg === 'kb') return closeWindow(target);
       const others = windows.filter(w => w.open && w !== target && !w.toy && ['yt', 'wiki', 'web', 'chrome', 'games', 'm3d'].includes(w.id)).length;
       openWindow(target, q);
+      if (arg === 'home') { target.yaw += 0; }
       if (others && ['yt', 'wiki', 'web', 'chrome', 'games'].includes(arg)) {
         target.yaw += (others % 2 ? -1 : 1) * Math.ceil(others / 2) * 0.62;     // next to it, about 35 degrees apart
       }
@@ -411,7 +429,7 @@ function act(name, arg, win) {
       return;
     }
     case 'close': return closeWindow(win);
-    case 'browse': openWindow(chrome, q); return native.open(arg);
+    case 'browse': closeWindow(home); openWindow(chrome, q); return native.open(arg);
     case 'page-cmd': return native.command(arg);
     case 'page-type': focused = 'page'; openWindow(kb, q); kbPlaced = false; return drawFields();
     case 'game': return startGame(arg);
@@ -545,7 +563,7 @@ function select() {
 }
 function back() {
   if (carry) { carry = null; return; }
-  const top = windows.filter(w => w.open && !w.toy && w !== home).sort((a, b) => b.z - a.z)[0];
+  const top = windows.filter(w => w.open && !w.toy && w !== home && w !== dock).sort((a, b) => b.z - a.z)[0];
   if (top) closeWindow(top);
 }
 
@@ -619,7 +637,7 @@ stage.addEventListener('contextmenu', e => e.preventDefault());
 let detect = null, lastHands = [];
 const wasPinched = new Set();
 const overlays = [...document.querySelectorAll('.hands')];
-const picture = () => cameraFrame(videos[0].videoWidth || 4, videos[0].videoHeight || 3, eyeW, eyeH, settings.view);
+const picture = () => cameraFrame(videos[0].videoWidth || 16, videos[0].videoHeight || 9, eyeW, eyeH, focal, settings.cam);
 function videoToEye(p) {   // position in the camera picture (0..1) -> eye pixels
   const f = picture();
   return { x: f.x + p.x * f.w, y: f.y + p.y * f.h };
@@ -631,8 +649,13 @@ function drawHands(hands) {
     g.setTransform(sharp, 0, 0, sharp, 0, 0);
     g.clearRect(0, 0, eyeW, eyeH);
     for (const h of hands) {
-      g.fillStyle = 'rgba(120,230,255,.9)';
-      h.pts.forEach((pt, i) => { const p = videoToEye(pt); g.beginPath(); g.arc(p.x, p.y, kb.open && TIPS.includes(i) ? 5 : 2.5, 0, 7); g.fill(); });
+      const P = h.pts.map(videoToEye);
+      g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 2; g.lineCap = 'round';
+      for (const chain of [[0,1,2,3,4], [0,5,6,7,8], [5,9,10,11,12], [9,13,14,15,16], [13,17,18,19,20], [0,17]]) {
+        g.beginPath(); chain.filter(i => P[i]).forEach((i, n) => g[n ? 'lineTo' : 'moveTo'](P[i].x, P[i].y)); g.stroke();
+      }
+      g.fillStyle = '#35d96a';
+      P.forEach((p, i) => { g.beginPath(); g.arc(p.x, p.y, TIPS.includes(i) || i === 4 ? 5 : 3.5, 0, 7); g.fill(); });
       const p = videoToEye(h);
       g.strokeStyle = h.pinch ? '#ffb347' : '#fff'; g.lineWidth = 2.5;
       g.beginPath(); g.arc(p.x, p.y, h.pinch ? 6 : 10, 0, 7); g.stroke();
@@ -863,6 +886,7 @@ $('#gear').onclick = () => act('open', 'set');
 async function start() {
   applySettings();
   openWindow(home);
+  openWindow(dock);
   drawFields();
   requestAnimationFrame(frame);
   try {

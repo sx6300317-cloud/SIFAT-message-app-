@@ -154,7 +154,6 @@ public class BrowserLayer extends FrameLayout {
                 return;
             }
             setVisibility(View.VISIBLE);
-            page.setAlpha((float) o.optDouble("alpha", 1));    // lets the room show through
             twoEyes = eyes.length() == 2;
             JSONObject a = eyes.getJSONObject(0);
             RectF box = rect(a.getJSONArray("box"));
@@ -236,6 +235,7 @@ public class BrowserLayer extends FrameLayout {
         e.setSource(InputDevice.SOURCE_TOUCHSCREEN);
         page.dispatchTouchEvent(e);
         e.recycle();
+        if (action == MotionEvent.ACTION_UP) main.postDelayed(this::playVisible, 900);
     }
 
     void type(String key) {
@@ -256,8 +256,36 @@ public class BrowserLayer extends FrameLayout {
     void command(String name) {
         if (name.equals("back") && page.canGoBack()) page.goBack();
         else if (name.equals("reload")) page.reload();
+        else if (name.equals("next")) swipe(true);
+        else if (name.equals("prev")) swipe(false);
         else if (name.equals("up")) page.evaluateJavascript("window.scrollBy(0,-350)", null);
         else if (name.equals("down")) page.evaluateJavascript("window.scrollBy(0,350)", null);
+    }
+
+    /** A finger swipe with real timing, so the page's own scrolling and autoplay behave normally. */
+    private void swipe(boolean next) {
+        long start = SystemClock.uptimeMillis();
+        float from = next ? 0.78f : 0.22f, to = next ? 0.22f : 0.78f;
+        for (int i = 0; i <= 14; i++) {
+            final int step = i;
+            main.postDelayed(() -> {
+                long now = SystemClock.uptimeMillis();
+                int action = step == 0 ? MotionEvent.ACTION_DOWN : step == 14 ? MotionEvent.ACTION_UP : MotionEvent.ACTION_MOVE;
+                float y = (from + (to - from) * step / 14f) * PAGE_H;
+                MotionEvent e = MotionEvent.obtain(start, now, action, PAGE_W / 2f, y, 0);
+                e.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+                page.dispatchTouchEvent(e);
+                e.recycle();
+            }, i * 16L);
+        }
+        main.postDelayed(this::playVisible, 700);
+        main.postDelayed(this::playVisible, 1500);
+    }
+
+    /** Starts the video that is on screen, if the page left it paused after a swipe. */
+    private void playVisible() {
+        page.evaluateJavascript("document.querySelectorAll('video').forEach(function(v){var r=v.getBoundingClientRect();"
+                + "if(v.paused&&r.height>80&&r.top<innerHeight*0.6&&r.bottom>innerHeight*0.4){v.play().catch(function(){});}})", null);
     }
 
     void pause() {
