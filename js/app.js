@@ -86,7 +86,7 @@ async function paste() {
 }
 
 /* ---------- windows ---------- */
-const home = createWindow({ id: 'home', title: 'Apps', w: 760, h: 470, pitch: -2*DEG, scale: 1.65, dist: 1400 });
+const home = createWindow({ id: 'home', title: 'Apps', w: 760, h: 640, pitch: -2*DEG, scale: 1.3, dist: 1400 });
 const dock = createWindow({ id: 'dock', title: '', w: 620, h: 70, pitch: -17*DEG, scale: 1.1, dist: 1100, bar: false });
 const yt = createWindow({ id: 'yt', title: 'YouTube', w: 800, h: 590, pitch: 8*DEG, scale: 1.3, dist: 1400 });
 const wiki = createWindow({ id: 'wiki', title: 'Search', w: 760, h: 600, pitch: 8*DEG, scale: 1.3, dist: 1400 });
@@ -111,7 +111,11 @@ const TILES = [
   ['G', 'Google', '#ffffff', native ? 'browse' : 'open', native ? 'https://www.google.com' : 'web'],
   ['🎮', 'Games', '#2a2f45', 'open', 'games'],
   ['◈', '3D', '#2a2f45', 'open', 'm3d'],
+  ['✨', 'Animation', '#6a2fd0', 'animation'],
+  ['🌍', 'World', '#157a5a', 'world'],
   ['🔍', 'Search', '#2a2f45', 'open', 'wiki'],
+  ['📂', 'Load .glb', '#2a2f45', 'm3d-file'],
+  ['⌨', 'Keyboard', '#2a2f45', 'open', 'kb'],
   ['⚙', 'Settings', '#2a2f45', 'open', 'set'],
 ];
 for (const b of home.bodies) {
@@ -413,15 +417,15 @@ function act(name, arg, win) {
   switch (name) {
     case 'open': {
       const target = byId(arg);
-      if (arg !== 'home' && arg !== 'kb' && arg !== 'set') closeWindow(home);
       if (target.open && arg === 'kb') return closeWindow(target);
       const others = windows.filter(w => w.open && w !== target && !w.toy && ['yt', 'wiki', 'web', 'chrome', 'games', 'm3d'].includes(w.id)).length;
-      openWindow(target, q);
-      if (arg === 'home') { target.yaw += 0; }
+      openWindow(arg === 'home' ? target : target, arg === 'home' ? null : q);
+      if (arg === 'home') { const f = chrome.open ? chrome : windows.find(w => w.open && w !== home && w !== dock && !w.toy); target.yaw = f ? f.yaw - 0.8 : 0; }
       if (others && ['yt', 'wiki', 'web', 'chrome', 'games'].includes(arg)) {
         target.yaw += (others % 2 ? -1 : 1) * Math.ceil(others / 2) * 0.62;     // next to it, about 35 degrees apart
       }
       if (arg === 'kb') kbPlaced = false;
+      if (home.open && !['home', 'kb', 'set'].includes(arg)) home.yaw = target.yaw - 0.8;
       if (arg === 'powers') { target.yaw -= 32*DEG; holo.open = false; }  // beside the view; the model steps aside
       const field = { yt: 'yt', wiki: 'wiki', web: 'web' }[arg];
       if (field) { focused = field; openWindow(kb, q); kbPlaced = false; drawFields(); }
@@ -429,7 +433,12 @@ function act(name, arg, win) {
       return;
     }
     case 'close': return closeWindow(win);
-    case 'browse': closeWindow(home); openWindow(chrome, q); return native.open(arg);
+    case 'browse': {
+      if (!chrome.open) { openWindow(chrome, q); chrome.pitch = 0; }     // straight ahead, and it stays where it was put
+      if (home.open) home.yaw = chrome.yaw - 0.8;                      // the app list steps to the left and stays
+      return native.open(arg);
+    }
+    case 'animation': act('open', 'm3d'); act('open', 'powers'); return;
     case 'page-cmd': return native.command(arg);
     case 'page-type': focused = 'page'; openWindow(kb, q); kbPlaced = false; return drawFields();
     case 'game': return startGame(arg);
@@ -513,7 +522,7 @@ function press(id, x, y, size = 0) {
     if (hit.el) return act(hit.el.dataset.act, hit.el.dataset.arg, hit.win);
     const at = onPage(hit);
     if (at) { drags.set(id, { page: true, ...at }); return native.touch('down', at.u, at.v); }
-    grab(hit.win);
+    if (hit.win !== chrome || hit.onBar) grab(hit.win);
   } else if (hitHolo(ray)) grab(holo);
 }
 function move(id, x, y, size = 0) {
