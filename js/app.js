@@ -65,7 +65,7 @@ const fields = {
     const url = webUrl(v); if (!url.startsWith('https://') || /google\.com\/search/.test(url)) return toast('Type a web address, like moviebox.example.com');
     const host = new URL(url).host.replace(/^www\./, '');
     if (!myApps.some(m => m.p === 'web:' + url)) { myApps = [...myApps, { p: 'web:' + url, l: host.split('.')[0], i: '' }]; store.set('apps', myApps); }
-    fields.site.value = ''; drawPhone(); toast('Added ' + host);
+    fields.site.value = ''; drawPhone(); drawDock(); toast('Added ' + host);
   } },
   key: { value: settings.key, hint: 'YouTube API key (optional)', go: v => { settings.key = v.trim(); save(); toast('Key saved'); } },
 };
@@ -100,7 +100,7 @@ async function paste() {
 
 /* ---------- windows ---------- */
 const home = createWindow({ id: 'home', title: 'Apps', w: 760, h: 640, pitch: -2*DEG, scale: 1.3, dist: 1400 });
-const dock = createWindow({ id: 'dock', title: '', w: 620, h: 70, pitch: -17*DEG, scale: 1.1, dist: 1100, bar: false });
+const dock = createWindow({ id: 'dock', title: '', w: 1040, h: 96, pitch: -17*DEG, scale: .95, dist: 1100, bar: false });
 const yt = createWindow({ id: 'yt', title: 'YouTube', w: 800, h: 590, pitch: 8*DEG, scale: 1.3, dist: 1400 });
 const wiki = createWindow({ id: 'wiki', title: 'Search', w: 760, h: 600, pitch: 8*DEG, scale: 1.3, dist: 1400 });
 const web = createWindow({ id: 'web', title: 'Web', w: 820, h: 620, pitch: 8*DEG, scale: 1.3, dist: 1400 });
@@ -212,7 +212,29 @@ for (const b of paint.bodies) {
     btn('↶ Undo', 'ink-undo'), btn('🗑 Clear', 'ink-clear')),
     text('Pinch in the air to draw. It stays where you drew it. Move your hand nearer or farther to draw in depth.'));
 }
-for (const b of dock.bodies) b.append(row(btn('⌂ Apps', 'open', 'home'), btn('📱', 'open', 'phone'), btn('⌨', 'open', 'kb'), btn('👁 Peek', 'peek'), btn('⟳ Center', 'recenter'), btn('⚙', 'open', 'set')));
+// The main line: a long bar you can slide left and right, with apps and tools on it.
+let dockPage = 0;
+const DOCK_PER_PAGE = 6;
+const dockItems = () => [
+  ['⌂ Apps', 'open', 'home'], ['📱 My apps', 'open', 'phone'],
+  ['▶ YouTube', native ? 'browse' : 'open', native ? 'https://m.youtube.com' : 'yt'],
+  ['♪ TikTok', native ? 'browse' : 'open', native ? 'https://www.tiktok.com' : 'web'],
+  ['f Facebook', native ? 'browse' : 'open', native ? 'https://m.facebook.com' : 'web'],
+  ['G Google', native ? 'browse' : 'open', native ? 'https://www.google.com' : 'web'],
+  ['🎮 Games', 'open', 'games'], ['◈ 3D', 'open', 'm3d'], ['✨ Animation', 'animation'], ['✏️ Draw', 'open', 'paint'],
+  ...myApps.map(a => ['★ ' + a.l, 'app-launch', a.p]),
+  ['⌨ Keys', 'open', 'kb'], ['👁 Peek', 'peek'], ['⟳ Center', 'recenter'], ['⚙ Settings', 'open', 'set'],
+];
+function drawDock() {
+  const items = dockItems(), pages = Math.ceil(items.length / DOCK_PER_PAGE);
+  dockPage = Math.max(0, Math.min(pages - 1, dockPage));
+  for (const b of dock.bodies) {
+    b.replaceChildren(row(btn('◀', 'dock-page', '-1'),
+      ...items.slice(dockPage * DOCK_PER_PAGE, (dockPage + 1) * DOCK_PER_PAGE).map(([label, action, arg]) => btn(label, action, arg)),
+      btn('▶', 'dock-page', '1')));
+  }
+}
+drawDock();
 
 // Reels (TikTok, Shorts) want a tall window; ordinary videos and sites want a wide one.
 function setShape(win, tall) {
@@ -642,7 +664,7 @@ function act(name, arg, win) {
     case 'app-toggle': {
       const a = pickList().find(x => x.p === arg);
       if (a) { myApps = myApps.some(m => m.p === arg) ? myApps.filter(m => m.p !== arg) : [...myApps, a]; try { store.set('apps', myApps); } catch { toast('Too many apps to save'); } }
-      return drawPhone();
+      drawDock(); return drawPhone();
     }
     case 'app-launch': {
       // Apps that have a website open as a window here. Android cannot put any other app inside this one.
@@ -655,14 +677,15 @@ function act(name, arg, win) {
     case 'calc-key': return calc.press(arg);
     case 'maximize': {
       // Full screen: just the picture, big, with the room behind it. Tap the video to bring the controls up.
-      if (win.big) { Object.assign(win, win.big); win.big = null; win.els.forEach(e => e.classList.remove('full')); vbar.open = false; fullWin = null; return; }
+      if (win.big) { Object.assign(win, win.big); win.big = null; win.els.forEach(e => e.classList.remove('full')); stage.classList.remove('fullon'); vbar.open = false; fullWin = null; return; }
       if (fullWin) act('maximize', undefined, fullWin);
       win.big = { scale: win.scale, dist: win.dist, yaw: win.yaw, pitch: win.pitch, rest: win.rest };
       win.dist = win.rest = 1700;
       win.yaw = anglesFrom(screenRay(eyeW / 2, eyeH / 2, eyeW, eyeH, focal, q)).yaw;
-      win.els.forEach(e => e.classList.add('full'));
+      win.els.forEach(e => e.classList.add('full')); stage.classList.add('fullon');
       fullWin = win; fitTheater(win); showVbar(); return;
     }
+    case 'dock-page': dockPage += +arg; return drawDock();
     case 'full-restore': return fullWin && act('maximize', undefined, fullWin);
     case 'full-theater': return fullWin && act('theater', undefined, fullWin);
     case 'full-cmd': if (fullWin?.slot != null) { showVbar(); return native.command(fullWin.slot, arg); } return;

@@ -109,3 +109,5 @@ video { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-f
 .win.full .bar, .win.full .row { visibility: hidden; }
 .win.full { background: transparent; border-color: transparent; box-shadow: none; backdrop-filter: none; }
 .win[data-id="vbar"] { background: rgba(14,16,24,.85); border-radius: 36px; }
+.fullon .win:not(.full):not([data-id="dock"]):not([data-id="vbar"]) { visibility: hidden; }
+.win[data-id="dock"] .row { flex-wrap: nowrap; justify-content: center; }
