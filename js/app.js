@@ -145,8 +145,32 @@ const SITES = {
   'com.facebook.katana': 'https://m.facebook.com', 'com.instagram.android': 'https://www.instagram.com', 'com.netflix.mediaclient': 'https://www.netflix.com/browse',
   'com.twitter.android': 'https://x.com', 'com.reddit.frontpage': 'https://www.reddit.com', 'com.spotify.music': 'https://open.spotify.com',
   'com.pinterest': 'https://www.pinterest.com', 'com.google.android.apps.maps': 'https://www.google.com/maps', 'com.google.android.gm': 'https://mail.google.com',
-  'com.android.chrome': 'https://www.google.com', 'com.google.android.googlequicksearchbox': 'https://www.google.com', 'org.telegram.messenger': 'https://web.telegram.org',
+  'com.android.chrome': 'https://www.google.com', 'com.mi.globalbrowser': 'https://www.google.com', 'com.android.browser': 'https://www.google.com',
+  'com.mi.globalbrowser.mini': 'https://www.google.com', 'com.sec.android.app.sbrowser': 'https://www.google.com', 'org.mozilla.firefox': 'https://www.google.com',
+  'com.android.vending': 'https://play.google.com/store', 'com.google.android.apps.photos': 'https://photos.google.com', 'com.google.android.apps.docs': 'https://drive.google.com',
+  'com.whatsapp': 'https://web.whatsapp.com', 'com.google.android.apps.messaging': 'https://messages.google.com/web', 'com.google.android.calendar': 'https://calendar.google.com',
+  'com.google.android.apps.translate': 'https://translate.google.com', 'com.google.android.keep': 'https://keep.google.com', 'com.discord': 'https://discord.com/app',
+  'com.linkedin.android': 'https://www.linkedin.com', 'com.amazon.mShop.android.shopping': 'https://www.amazon.com', 'com.snapchat.android': 'https://web.snapchat.com', 'com.google.android.googlequicksearchbox': 'https://www.google.com', 'org.telegram.messenger': 'https://web.telegram.org',
 };
+const BUILTIN = Object.fromEntries(['com.android.calculator2', 'com.miui.calculator', 'com.google.android.calculator', 'com.sec.android.app.popupcalculator',
+  'com.oneplus.calculator', 'com.coloros.calculator', 'com.vivo.calculator'].map(p => [p, 'calc']));
+const calc = createWindow({ id: 'calc', title: 'Calculator', w: 420, h: 640, pitch: 0, scale: 1.2, dist: 1400 });
+{
+  let expr = '';
+  const screen = text('0', 'calc-screen');
+  const keys = '7 8 9 ÷ 4 5 6 × 1 2 3 − 0 . = +'.split(' ');
+  for (const b of calc.bodies) {
+    const grid = box('calc-keys');
+    for (const k of ['C', '⌫', '(', ')', ...keys]) grid.append(btn(k, 'calc-key', k, 'calc-btn'));
+    b.append(text('0', 'calc-screen'), grid);
+  }
+  calc.press = k => {
+    if (k === 'C') expr = ''; else if (k === '⌫') expr = expr.slice(0, -1);
+    else if (k === '=') { try { const v = Function('"use strict";return (' + expr.replace(/÷/g, '/').replace(/×/g, '*').replace(/−/g, '-') + ')')(); expr = Number.isFinite(v) ? String(+v.toFixed(10)) : 'Error'; } catch { expr = 'Error'; } }
+    else expr = (expr === 'Error' ? '' : expr) + k;
+    for (const el of calc.els) el.querySelector('.calc-screen').textContent = expr || '0';
+  };
+}
 let myApps = store.get('apps', []), allApps = null, picking = false, pickPage = 0;
 const iconOf = a => a.i ? `url(data:image/png;base64,${a.i})` : '';
 function drawPhone() {
@@ -609,10 +633,12 @@ function act(name, arg, win) {
     }
     case 'app-launch': {
       // Apps that have a website open as a window here. Android cannot put any other app inside this one.
+      if (BUILTIN[arg]) return act('open', BUILTIN[arg], win);
       const site = SITES[arg];
       if (site) return act('browse', site, win);
       return bridge ? bridge.launch(arg) : toast('Phone apps work in the Android app only.');
     }
+    case 'calc-key': return calc.press(arg);
     case 'maximize': {
       if (win.big) { Object.assign(win, win.big); win.big = null; return; }
       win.big = { scale: win.scale, dist: win.dist, yaw: win.yaw, pitch: win.pitch, rest: win.rest };
