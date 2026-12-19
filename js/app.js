@@ -7,6 +7,7 @@ import { WORLDS, loadPhoto, createWorld } from './world.js';
 import { cameraFrame, createDwell } from './view.js';
 import { winner, computerMove, shuffledPairs } from './games.js';
 import { poseOf, createMoves } from './moves.js';
+import { createDrawing, COLORS } from './draw.js';
 import { createEffects, createSound } from './effects.js';
 
 const $ = s => document.querySelector(s);
@@ -124,7 +125,7 @@ const TILES = [
   ['🌍', 'World', '#157a5a', 'world'],
   ['🔍', 'Search', '#2a2f45', 'open', 'wiki'],
   ['📂', 'Load .glb', '#2a2f45', 'm3d-file'],
-  ['⌨', 'Keyboard', '#2a2f45', 'open', 'kb'],
+  ['✏️', 'Draw', '#d4306f', 'open', 'paint'],
   ['⚙', 'Settings', '#2a2f45', 'open', 'set'],
 ];
 for (const b of home.bodies) {
@@ -136,6 +137,15 @@ for (const b of home.bodies) {
     t.append(i, n); grid.append(t);
   }
   b.append(grid);
+}
+const paint = createWindow({ id: 'paint', title: 'Draw in the air', w: 640, h: 190, pitch: -22*DEG, scale: 1, dist: 1100 });
+let inkColor = COLORS[5], inkSize = 5;
+for (const b of paint.bodies) {
+  const colors = box('swatches');
+  COLORS.forEach(c => { const s = btn('', 'ink-color', c, 'swatch'); s.style.background = c; colors.append(s); });
+  b.append(colors, row(btn('Thin', 'ink-size', '3'), btn('Medium', 'ink-size', '6'), btn('Thick', 'ink-size', '12'),
+    btn('↶ Undo', 'ink-undo'), btn('🗑 Clear', 'ink-clear')),
+    text('Pinch in the air to draw. It stays where you drew it. Move your hand nearer or farther to draw in depth.'));
 }
 for (const b of dock.bodies) b.append(row(btn('⌂ Apps', 'open', 'home'), btn('⌨', 'open', 'kb'), btn('👁 Peek', 'peek'), btn('⟳ Center', 'recenter'), btn('⚙', 'open', 'set')));
 
@@ -395,6 +405,17 @@ async function nextWorld() {
 
 /* ---------- powers: the hands cast energy ---------- */
 const sound = createSound(), effects = createEffects(sound);
+const ink = createDrawing(), inks = [...document.querySelectorAll('.ink')];
+let inkDrawn = false;
+function drawInk() {
+  if (!ink.busy && !inkDrawn) return;
+  inks.forEach((c, i) => {
+    if (c.width !== eyeW || c.height !== eyeH) { c.width = eyeW; c.height = eyeH; }
+    ink.draw(c.getContext('2d'), q, eyeOffset(i), focal, eyeW, eyeH);
+  });
+  inkDrawn = ink.busy;
+}
+const inkHands = new Map();
 let moves = createMoves(), fxDrawn = false;
 const fxCanvases = [...document.querySelectorAll('.fx')];
 for (const b of pw.bodies) b.append(
@@ -440,6 +461,7 @@ function closeWindow(win) {
   if (win === web) web.bodies.forEach(b => b.querySelector('.web-view').replaceChildren());
   if (win === model3d) { holo.open = false; $('#pick').hidden = true; if (pw.open) closeWindow(pw); }
   if (win === games) { game = ''; clearBubbles(); }
+  if (win === paint) { for (const id of inkHands.keys()) ink.end(); inkHands.clear(); }
   if (win === pw) { effects.clear(); moves = createMoves(); holo.open = model3d.open; }
   if (win.slot != null) { native?.close(win.slot); win.url = ''; if (focused === 'page' && activePage === win) focused = null; }
   if (win === kb && focused === 'page') focused = null;
@@ -457,7 +479,7 @@ function act(name, arg, win) {
         target.yaw += (others % 2 ? -1 : 1) * Math.ceil(others / 2) * 0.62;     // next to it, about 35 degrees apart
       }
       if (arg === 'kb') kbPlaced = false;
-      if (home.open && !['home', 'kb', 'set'].includes(arg)) home.yaw = target.yaw - 0.8;
+      if (home.open && !['home', 'kb', 'set', 'paint'].includes(arg)) home.yaw = target.yaw - 0.8;
       if (arg === 'powers') { target.yaw -= 32*DEG; holo.open = false; }  // beside the view; the model steps aside
       const field = { yt: 'yt', wiki: 'wiki', web: 'web' }[arg];
       if (field) { focused = field; openWindow(kb, q); kbPlaced = false; drawFields(); }
@@ -496,6 +518,10 @@ function act(name, arg, win) {
       if (arg === 'Enter') { const page = focused === 'page'; type('Enter'); return page ? undefined : closeWindow(kb); }
       return type(arg === 'space' ? ' ' : arg === '⌫' ? 'Backspace' : shift ? arg.toUpperCase() : arg);
     }
+    case 'ink-color': inkColor = arg; return;
+    case 'ink-size': inkSize = +arg; return;
+    case 'ink-undo': return ink.undo();
+    case 'ink-clear': return ink.clear();
     case 'dwell-toggle': settings.dwell = !settings.dwell; save(); return toast('Look to click: ' + (settings.dwell ? 'on' : 'off'));
     case 'peek': hidden = !hidden; stage.classList.toggle('peek', hidden); return;
     case 'world': return nextWorld();
@@ -768,6 +794,17 @@ export function applyHands(hands, now = performance.now()) {
       const d = (a, b) => Math.hypot((h.pts[a].x - h.pts[b].x) * aspect, h.pts[a].y - h.pts[b].y);
       size = Math.max(d(0, 9), d(5, 17) * 1.3);
     }
+    // Draw window open: a pinch on empty space draws a line in the air.
+    if (paint.open) {
+      const ray = rayAt(p.x, p.y), ref = inkHands.get(id);
+      if (h.pinch && (ref || (!wasPinched.has(id) && !pick(ray)))) {
+        const dist = ref ? Math.max(350, Math.min(1600, 650 * Math.max(.6, Math.min(1.8, ref / (size || ref))))) : 650;
+        if (!ref) { inkHands.set(id, size || 1); ink.begin(inkColor, inkSize); }
+        ink.add(ray, dist);
+        continue;
+      }
+      if (ref) { ink.end(); inkHands.delete(id); }
+    }
     // While casting, a fist or an orb pose must not grab windows.
     const casting = pw.open && h.pose && h.pose !== 'none' && h.pose !== 'open' && !pick(rayAt(p.x, p.y))?.el;
     if (casting) { wasPinched.delete(id); release(id); continue; }
@@ -903,6 +940,7 @@ function frame(now) {
   if (native) placeBrowser();
   lookToClick(now);
   drawEffects(now);
+  drawInk();
   if (holo.spin && !drags.size) holo.ry += 0.008;
   if (modelView && (holo.open || holoShown)) {   // one last draw after closing clears it
     holoShown = holo.open;

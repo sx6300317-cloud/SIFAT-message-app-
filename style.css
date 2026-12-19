@@ -47,7 +47,7 @@ video { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-f
 .top { position: absolute; inset: 0; display: flex; pointer-events: none; }
 .half { position: relative; width: 50%; overflow: hidden; }
 .mono .half { width: 100%; }
-.hands, .fx { position: absolute; inset: 0; width: 100%; height: 100%; }
+.hands, .fx, .ink { position: absolute; inset: 0; width: 100%; height: 100%; }
 .moves-help { white-space: pre-line; line-height: 1.6; }
 .move-label { color: var(--cyan); font-size: 28px; }
 .reticle { position: absolute; left: -9px; top: -9px; width: 18px; height: 18px; border-radius: 50%; border: 2px solid #fff; background: rgba(255,255,255,.35); box-shadow: 0 0 6px #000; }
@@ -94,3 +94,5 @@ video { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-f
 .tile-name { font-size: 24px; }
 .win.tall .row { flex-wrap: wrap; }
 .win[data-id^="chrome"] .row { flex-wrap: wrap; }
+.swatches { display: flex; gap: 10px; justify-content: center; margin-bottom: 8px; }
+.swatch { width: 54px; min-width: 54px; height: 54px; border-radius: 50%; border: 3px solid rgba(255,255,255,.7); padding: 0; }

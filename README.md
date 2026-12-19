@@ -39,6 +39,9 @@ The launcher shows **YouTube, TikTok, Facebook, Google**, Games, 3D, Search and 
 **⏮ Prev / ⏭ Next** to move between Shorts and Reels. TikTok and Facebook may ask you to sign in or open their app;
 the app cannot open other apps, so use their website.
 
+## Drawing in the air
+Open **Draw** in the app list, pick a colour and pinch in empty space to draw. Lines stay where you drew them in the room; move your hand nearer or farther to draw in depth. Undo and Clear are in the Draw window.
+
 ## Your view
 Windows sit about 1.5 m away and are not huge, like in a headset. Open a second window and it appears beside the first;
 turn your head to look at it.
