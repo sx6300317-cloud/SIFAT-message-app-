@@ -205,7 +205,7 @@ public class BrowserLayer extends FrameLayout {
 
     private void copy(RectF from, RectF to, RectF lens) {
         long now = SystemClock.uptimeMillis();
-        if (copying || now - lastCopy < 40 || getWidth() == 0) return;
+        if (copying || now - lastCopy < 50 || getWidth() == 0) return;
         RectF seen = new RectF(from);
         if (!seen.intersect(lens) || !seen.intersect(0, 0, getWidth(), getHeight())) return;
         Rect src = new Rect();

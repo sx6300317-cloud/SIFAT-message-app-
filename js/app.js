@@ -243,6 +243,10 @@ for (const win of [...browsers, yt]) for (const el of win.els) el.querySelector(
 /* ---------- theater: one big screen in a dark room ---------- */
 const cinebar = createWindow({ id: 'cinebar', title: '', w: 330, h: 74, pitch: -38*DEG, scale: 1, dist: 1100, bar: false });
 for (const b of cinebar.bodies) b.append(row(btn('⌂ Home', 'theater-exit'), btn('👁', 'peek')));
+const vbar = createWindow({ id: 'vbar', title: '', w: 560, h: 74, pitch: -24*DEG, scale: 1, dist: 1000, bar: false });
+for (const b of vbar.bodies) b.append(row(btn('⤡ Back', 'full-restore'), btn('⏮', 'full-cmd', 'prev'), btn('⏭', 'full-cmd', 'next'), btn('🎭', 'full-theater'), btn('⟳', 'full-cmd', 'reload')));
+let fullWin = null, vbarUntil = 0;
+function showVbar() { vbar.open = true; vbar.yaw = fullWin ? fullWin.yaw : 0; vbarUntil = performance.now() + 4500; }
 let theater = null;
 function enterTheater(win) {
   if (theater) return;
@@ -258,8 +262,8 @@ function enterTheater(win) {
   toast('Theater. Look down for the Home bar.');
 }
 // The screen fills most of the view (a tall reels window fills the height instead).
-function fitTheater(win, whole = win.big && !theater) {
-  const hasPage = !whole && !!win.els[0].querySelector('.page-area');
+function fitTheater(win) {
+  const hasPage = !!win.els[0].querySelector('.page-area');
   const area = hasPage ? pageArea(win) : { x: 0, y: 0, w: win.w, h: win.h };
   const byWidth = 0.9 * eyeW * win.dist / (focal * area.w), byHeight = 0.9 * eyeH * win.dist / (focal * area.h);
   win.scale = Math.min(byWidth, byHeight) / (stereo ? 1.15 : 1);
@@ -519,6 +523,7 @@ function drawInk() {
   });
   inkDrawn = ink.busy;
 }
+let frameNo = 0;
 const inkHands = new Map();
 let moves = createMoves(), fxDrawn = false;
 const fxCanvases = [...document.querySelectorAll('.fx')];
@@ -640,12 +645,18 @@ function act(name, arg, win) {
     }
     case 'calc-key': return calc.press(arg);
     case 'maximize': {
-      if (win.big) { Object.assign(win, win.big); win.big = null; return; }
+      // Full screen: just the picture, big, with the room behind it. Tap the video to bring the controls up.
+      if (win.big) { Object.assign(win, win.big); win.big = null; win.els.forEach(e => e.classList.remove('full')); vbar.open = false; fullWin = null; return; }
+      if (fullWin) act('maximize', undefined, fullWin);
       win.big = { scale: win.scale, dist: win.dist, yaw: win.yaw, pitch: win.pitch, rest: win.rest };
       win.dist = win.rest = 1700;
       win.yaw = anglesFrom(screenRay(eyeW / 2, eyeH / 2, eyeW, eyeH, focal, q)).yaw;
-      return fitTheater(win, true);
+      win.els.forEach(e => e.classList.add('full'));
+      fullWin = win; fitTheater(win); showVbar(); return;
     }
+    case 'full-restore': return fullWin && act('maximize', undefined, fullWin);
+    case 'full-theater': return fullWin && act('theater', undefined, fullWin);
+    case 'full-cmd': if (fullWin?.slot != null) { showVbar(); return native.command(fullWin.slot, arg); } return;
     case 'theater': return enterTheater(win);
     case 'theater-exit': return leaveTheater();
     case 'ink-color': inkColor = arg; return;
@@ -714,7 +725,7 @@ function press(id, x, y, size = 0) {
     focusWindow(hit.win);
     if (hit.el) return act(hit.el.dataset.act, hit.el.dataset.arg, hit.win);
     const at = onPage(hit);
-    if (at) { activePage = at.win; drags.set(id, { page: true, v0: at.v, ...at }); return native.touch(at.win.slot, 'down', at.u, at.v); }
+    if (at) { activePage = at.win; if (at.win.big) showVbar(); drags.set(id, { page: true, v0: at.v, ...at }); return native.touch(at.win.slot, 'down', at.u, at.v); }
     if (![...browsers, home, dock].includes(hit.win) || hit.onBar) grab(hit.win);
   } else if (hitHolo(ray)) grab(holo);
 }
@@ -1058,7 +1069,9 @@ function frame(now) {
   q = qMul(qAxis(0, 1, 0, look.yaw), qMul(base, qAxis(1, 0, 0, look.pitch)));
   pollPad();
   if (detect) {
-    try { const hands = detect(now); if (hands) applyHands(hands, now); }
+    if (vbar.open && now > vbarUntil) vbar.open = false;
+    // While a page is showing, look for hands every other frame so videos keep playing smoothly.
+    if (browsers.some(b => b.open) && (frameNo++ & 1)) { /* skip */ } else try { const hands = detect(now); if (hands) applyHands(hands, now); }
     catch { detect = null; toast('Hand tracking stopped. Controller still works.'); }
   }
   const p = aim();
@@ -1123,7 +1136,7 @@ async function start() {
 start();
 // A maximise button on every window, like the reference.
 for (const w of windows) {
-  if (['home', 'dock', 'cinebar', 'kb'].includes(w.id) || w.id.startsWith('bubble')) continue;
+  if (['home', 'dock', 'cinebar', 'vbar', 'kb'].includes(w.id) || w.id.startsWith('bubble')) continue;
   for (const el of w.els) { const bar = el.querySelector('.bar'), s = bar?.querySelector('[data-act="smaller"]'); if (s) bar.insertBefore(btn('⤢', 'maximize'), s); }
 }
 export { act };

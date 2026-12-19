@@ -106,3 +106,6 @@ video { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-f
 .calc-screen { font-size: 56px; text-align: right; padding: 14px 18px; background: rgba(0,0,0,.35); border-radius: 18px; min-height: 80px; overflow: hidden; }
 .calc-keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; flex: 1; }
 .calc-btn { font-size: 40px; border-radius: 20px; background: rgba(255,255,255,.12); }
+.win.full .bar, .win.full .row { visibility: hidden; }
+.win.full { background: transparent; border-color: transparent; box-shadow: none; backdrop-filter: none; }
+.win[data-id="vbar"] { background: rgba(14,16,24,.85); border-radius: 36px; }
