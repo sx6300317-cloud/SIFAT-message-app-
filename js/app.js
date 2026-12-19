@@ -61,6 +61,12 @@ const fields = {
   yt: { value: '', hint: 'Paste a YouTube link' + (settings.key ? ' or type a search' : ''), go: playInput },
   wiki: { value: '', hint: 'Search Wikipedia', go: v => wikiSearch(v) },
   web: { value: '', hint: 'Google search or web address', go: v => loadWeb(webUrl(v)) },
+  site: { value: '', hint: 'Add a website as an app: type its address, press Enter', go: v => {
+    const url = webUrl(v); if (!url.startsWith('https://') || /google\.com\/search/.test(url)) return toast('Type a web address, like moviebox.example.com');
+    const host = new URL(url).host.replace(/^www\./, '');
+    if (!myApps.some(m => m.p === 'web:' + url)) { myApps = [...myApps, { p: 'web:' + url, l: host.split('.')[0], i: '' }]; store.set('apps', myApps); }
+    fields.site.value = ''; drawPhone(); toast('Added ' + host);
+  } },
   key: { value: settings.key, hint: 'YouTube API key (optional)', go: v => { settings.key = v.trim(); save(); toast('Key saved'); } },
 };
 const fieldEl = name => { const b = btn('', 'field', name, 'field'); b.dataset.field = name; return b; };
@@ -173,28 +179,30 @@ const calc = createWindow({ id: 'calc', title: 'Calculator', w: 420, h: 640, pit
 }
 let myApps = store.get('apps', []), allApps = null, picking = false, pickPage = 0;
 const iconOf = a => a.i ? `url(data:image/png;base64,${a.i})` : '';
+const pickList = () => [...myApps.filter(a => a.p.startsWith('web:')), ...(allApps || [])];
 function drawPhone() {
   for (const b of phone.bodies) {
     b.replaceChildren();
     const grid = box('tiles');
     const add = (icon, name, bg, act, arg, img) => {
       const t = btn('', act, arg, 'tile'), i = box('tile-icon'), n = box('tile-name');
-      i.textContent = img ? '' : icon; i.style.background = img || bg; i.style.backgroundSize = 'cover'; n.textContent = name;
+      i.textContent = img ? '' : (icon || name[0].toUpperCase()); i.style.background = img || bg; i.style.backgroundSize = 'cover'; n.textContent = name;
       t.append(i, n); grid.append(t);
     };
     if (!picking) {
       myApps.forEach(a => add('', a.l, '#2a2f45', 'app-launch', a.p, iconOf(a)));
       add('＋', 'Add app', '#157a5a', 'app-pick');
-      b.append(grid, text(myApps.length ? 'Tap an app to open it. This leaves the VR view; come back with your phone\'s recent apps button.' : 'Add apps from your phone with ＋.'));
+      b.append(grid, fieldEl('site'), text(myApps.length ? 'Tap an app to open it. This leaves the VR view; come back with your phone\'s recent apps button.' : 'Add apps from your phone with ＋.'));
     } else {
-      const page = (allApps || []).slice(pickPage * 12, pickPage * 12 + 12);
+      const page = pickList().slice(pickPage * 12, pickPage * 12 + 12);
       page.forEach(a => add('', (myApps.some(m => m.p === a.p) ? '✓ ' : '') + a.l, '#2a2f45', 'app-toggle', a.p, iconOf(a)));
       b.append(grid, row(btn('◀', 'app-page', '-1'), btn('Done', 'app-pick'), btn('▶', 'app-page', '1')),
         text(allApps ? 'Tap an app to add or remove it from your home.' : 'Phone apps are only available in the Android app.'));
     }
   }
+  if (typeof drawFields === 'function') drawFields();
 }
-drawPhone();
+drawPhone(); drawFields();
 const paint = createWindow({ id: 'paint', title: 'Draw in the air', w: 640, h: 190, pitch: -22*DEG, scale: 1, dist: 1100 });
 let inkColor = COLORS[5], inkSize = 5;
 for (const b of paint.bodies) {
@@ -630,14 +638,15 @@ function act(name, arg, win) {
     case 'app-pick': picking = !picking; pickPage = 0;
       if (picking && !allApps) { try { allApps = native ? JSON.parse(bridge.apps()) : []; } catch { allApps = []; } if (!allApps.length) allApps = null; }
       return drawPhone();
-    case 'app-page': pickPage = Math.max(0, Math.min(Math.ceil((allApps || []).length / 12) - 1, pickPage + +arg)); return drawPhone();
+    case 'app-page': pickPage = Math.max(0, Math.min(Math.ceil(pickList().length / 12) - 1, pickPage + +arg)); return drawPhone();
     case 'app-toggle': {
-      const a = (allApps || []).find(x => x.p === arg);
+      const a = pickList().find(x => x.p === arg);
       if (a) { myApps = myApps.some(m => m.p === arg) ? myApps.filter(m => m.p !== arg) : [...myApps, a]; try { store.set('apps', myApps); } catch { toast('Too many apps to save'); } }
       return drawPhone();
     }
     case 'app-launch': {
       // Apps that have a website open as a window here. Android cannot put any other app inside this one.
+      if (arg.startsWith('web:')) return act('browse', arg.slice(4), win);
       if (BUILTIN[arg]) return act('open', BUILTIN[arg], win);
       const site = SITES[arg];
       if (site) return act('browse', site, win);
@@ -1139,4 +1148,4 @@ for (const w of windows) {
   if (['home', 'dock', 'cinebar', 'vbar', 'kb'].includes(w.id) || w.id.startsWith('bubble')) continue;
   for (const el of w.els) { const bar = el.querySelector('.bar'), s = bar?.querySelector('[data-act="smaller"]'); if (s) bar.insertBefore(btn('⤢', 'maximize'), s); }
 }
-export { act };
+export { act, fields };
