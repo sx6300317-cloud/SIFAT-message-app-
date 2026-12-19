@@ -124,7 +124,7 @@ const TILES = [
   ['✨', 'Animation', '#6a2fd0', 'animation'],
   ['🌍', 'World', '#157a5a', 'world'],
   ['🔍', 'Search', '#2a2f45', 'open', 'wiki'],
-  ['📂', 'Load .glb', '#2a2f45', 'm3d-file'],
+  ['📱', 'My apps', '#3a3f5c', 'open', 'phone'],
   ['✏️', 'Draw', '#d4306f', 'open', 'paint'],
   ['⚙', 'Settings', '#2a2f45', 'open', 'set'],
 ];
@@ -138,6 +138,32 @@ for (const b of home.bodies) {
   }
   b.append(grid);
 }
+/* ---------- apps from the phone ---------- */
+const phone = createWindow({ id: 'phone', title: 'My apps', w: 760, h: 640, pitch: -2*DEG, scale: 1.3, dist: 1400 });
+let myApps = store.get('apps', []), allApps = null, picking = false, pickPage = 0;
+const iconOf = a => a.i ? `url(data:image/png;base64,${a.i})` : '';
+function drawPhone() {
+  for (const b of phone.bodies) {
+    b.replaceChildren();
+    const grid = box('tiles');
+    const add = (icon, name, bg, act, arg, img) => {
+      const t = btn('', act, arg, 'tile'), i = box('tile-icon'), n = box('tile-name');
+      i.textContent = img ? '' : icon; i.style.background = img || bg; i.style.backgroundSize = 'cover'; n.textContent = name;
+      t.append(i, n); grid.append(t);
+    };
+    if (!picking) {
+      myApps.forEach(a => add('', a.l, '#2a2f45', 'app-launch', a.p, iconOf(a)));
+      add('＋', 'Add app', '#157a5a', 'app-pick');
+      b.append(grid, text(myApps.length ? 'Tap an app to open it. This leaves the VR view; come back with your phone\'s recent apps button.' : 'Add apps from your phone with ＋.'));
+    } else {
+      const page = (allApps || []).slice(pickPage * 12, pickPage * 12 + 12);
+      page.forEach(a => add('', (myApps.some(m => m.p === a.p) ? '✓ ' : '') + a.l, '#2a2f45', 'app-toggle', a.p, iconOf(a)));
+      b.append(grid, row(btn('◀', 'app-page', '-1'), btn('Done', 'app-pick'), btn('▶', 'app-page', '1')),
+        text(allApps ? 'Tap an app to add or remove it from your home.' : 'Phone apps are only available in the Android app.'));
+    }
+  }
+}
+drawPhone();
 const paint = createWindow({ id: 'paint', title: 'Draw in the air', w: 640, h: 190, pitch: -22*DEG, scale: 1, dist: 1100 });
 let inkColor = COLORS[5], inkSize = 5;
 for (const b of paint.bodies) {
@@ -147,13 +173,14 @@ for (const b of paint.bodies) {
     btn('↶ Undo', 'ink-undo'), btn('🗑 Clear', 'ink-clear')),
     text('Pinch in the air to draw. It stays where you drew it. Move your hand nearer or farther to draw in depth.'));
 }
-for (const b of dock.bodies) b.append(row(btn('⌂ Apps', 'open', 'home'), btn('⌨', 'open', 'kb'), btn('👁 Peek', 'peek'), btn('⟳ Center', 'recenter'), btn('⚙', 'open', 'set')));
+for (const b of dock.bodies) b.append(row(btn('⌂ Apps', 'open', 'home'), btn('📱', 'open', 'phone'), btn('⌨', 'open', 'kb'), btn('👁 Peek', 'peek'), btn('⟳ Center', 'recenter'), btn('⚙', 'open', 'set')));
 
 // Reels (TikTok, Shorts) want a tall window; ordinary videos and sites want a wide one.
 function setShape(win, tall) {
   win.tall = tall;
   win.w = tall ? 540 : 924; win.h = tall ? 1010 : 728; win.scale = tall ? .82 : 1.15;
   for (const el of win.els) { el.style.width = win.w + 'px'; el.style.height = win.h + 'px'; el.classList.toggle('tall', tall); }
+  if (typeof theater !== 'undefined' && theater && theater.win === win) fitTheater(win);
 }
 const isReels = u => /tiktok\.com|youtube\.com\/shorts|facebook\.com\/reel|instagram\.com\/reel/.test(u);
 setInterval(() => {
@@ -177,6 +204,52 @@ for (const b of browsers.flatMap(w => w.bodies)) {
   b.append(row(btn('◀', 'page-cmd', 'back'), btn('⟳', 'page-cmd', 'reload'), btn('⌂ Apps', 'open', 'home'),
     btn('▯ Shape', 'page-shape'), btn('⏮ Prev', 'page-cmd', 'prev'), btn('⏭ Next', 'page-cmd', 'next'), btn('▲', 'page-cmd', 'up'), btn('▼', 'page-cmd', 'down'), btn('⏯ Auto', 'page-cmd', 'keep'), btn('⌨', 'page-type')),
     box('page-area'));
+}
+
+// Theater button next to the close mark of every video window.
+for (const win of [...browsers, yt]) for (const el of win.els) el.querySelector('.bar').insertBefore(btn('🎭 Theater', 'theater'), el.querySelector('.bar [data-act="smaller"]'));
+
+/* ---------- theater: one big screen in a dark room ---------- */
+const cinebar = createWindow({ id: 'cinebar', title: '', w: 330, h: 74, pitch: -38*DEG, scale: 1, dist: 1100, bar: false });
+for (const b of cinebar.bodies) b.append(row(btn('⌂ Home', 'theater-exit'), btn('👁', 'peek')));
+let theater = null;
+function enterTheater(win) {
+  if (theater) return;
+  const saved = windows.filter(w => w.open && w !== win);
+  saved.forEach(w => { w.open = false; });
+  theater = { win, saved, was: { yaw: win.yaw, pitch: win.pitch, dist: win.dist, scale: win.scale, rest: win.rest } };
+  win.yaw = anglesFrom(screenRay(eyeW / 2, eyeH / 2, eyeW, eyeH, focal, q)).yaw; win.pitch = 0;
+  win.dist = win.rest = 2600;
+  fitTheater(win);
+  win.open = true; cinebar.open = true; cinebar.yaw = win.yaw;
+  stage.classList.add('theater');
+  dotSeen = { at: performance.now(), f: null };
+  toast('Theater. Look down for the Home bar.');
+}
+// The screen fills most of the view (a tall reels window fills the height instead).
+function fitTheater(win) {
+  const hasPage = !!win.els[0].querySelector('.page-area');
+  const area = hasPage ? pageArea(win) : { x: 0, y: 0, w: win.w, h: win.h };
+  const byWidth = 0.9 * eyeW * win.dist / (focal * area.w), byHeight = 0.9 * eyeH * win.dist / (focal * area.h);
+  win.scale = Math.min(byWidth, byHeight) / (stereo ? 1.15 : 1);
+  win.pitch = Math.atan((area.y + area.h / 2 - win.h / 2) * win.scale / win.dist);    // the screen itself sits straight ahead
+}
+function leaveTheater() {
+  if (!theater) return;
+  const { win, saved, was } = theater;
+  Object.assign(win, was);
+  saved.forEach(w => { w.open = true; });
+  cinebar.open = false; theater = null; hidden = false;
+  stage.classList.remove('theater', 'peek');
+}
+// In the theater the dot is hidden. It shows when you tilt your head down, and goes away after 3 seconds of staying still.
+let dotSeen = { at: 0, f: null };
+function dotVisible(now) {
+  if (!theater) return true;
+  const f = qRotate(q, [0, 0, -1]);
+  if (dotSeen.f && Math.hypot(f[0] - dotSeen.f[0], f[1] - dotSeen.f[1], f[2] - dotSeen.f[2]) > 0.012) dotSeen.at = now;   // head moved
+  dotSeen.f = f;
+  return f[1] < -0.42 && now - dotSeen.at < 3000;
 }
 
 /* ---------- games ---------- */
@@ -479,7 +552,7 @@ function act(name, arg, win) {
         target.yaw += (others % 2 ? -1 : 1) * Math.ceil(others / 2) * 0.62;     // next to it, about 35 degrees apart
       }
       if (arg === 'kb') kbPlaced = false;
-      if (home.open && !['home', 'kb', 'set', 'paint'].includes(arg)) home.yaw = target.yaw - 0.8;
+      if (home.open && !['home', 'kb', 'set', 'paint', 'phone'].includes(arg)) home.yaw = target.yaw - 0.8;
       if (arg === 'powers') { target.yaw -= 32*DEG; holo.open = false; }  // beside the view; the model steps aside
       const field = { yt: 'yt', wiki: 'wiki', web: 'web' }[arg];
       if (field) { focused = field; openWindow(kb, q); kbPlaced = false; drawFields(); }
@@ -518,6 +591,18 @@ function act(name, arg, win) {
       if (arg === 'Enter') { const page = focused === 'page'; type('Enter'); return page ? undefined : closeWindow(kb); }
       return type(arg === 'space' ? ' ' : arg === '⌫' ? 'Backspace' : shift ? arg.toUpperCase() : arg);
     }
+    case 'app-pick': picking = !picking; pickPage = 0;
+      if (picking && !allApps) { try { allApps = native ? JSON.parse(bridge.apps()) : []; } catch { allApps = []; } if (!allApps.length) allApps = null; }
+      return drawPhone();
+    case 'app-page': pickPage = Math.max(0, Math.min(Math.ceil((allApps || []).length / 12) - 1, pickPage + +arg)); return drawPhone();
+    case 'app-toggle': {
+      const a = (allApps || []).find(x => x.p === arg);
+      if (a) { myApps = myApps.some(m => m.p === arg) ? myApps.filter(m => m.p !== arg) : [...myApps, a]; try { store.set('apps', myApps); } catch { toast('Too many apps to save'); } }
+      return drawPhone();
+    }
+    case 'app-launch': return bridge ? bridge.launch(arg) : toast('Phone apps work in the Android app only.');
+    case 'theater': return enterTheater(win);
+    case 'theater-exit': return leaveTheater();
     case 'ink-color': inkColor = arg; return;
     case 'ink-size': inkSize = +arg; return;
     case 'ink-undo': return ink.undo();
@@ -828,7 +913,8 @@ function lookToClick(now) {
   const p = aim(), ray = rayAt(p.x, p.y), hit = pick(ray);
   let id = null, hold = 1500, depth = null;
   if (hit) depth = hit.win.dist;
-  if (stereo && settings.dwell && !drags.size && !carry && !hidden) {
+  const dotOn = dotVisible(now);
+  if (stereo && settings.dwell && dotOn && !drags.size && !carry && !hidden) {
     if (hit?.el) id = hit.win.id + ':' + [...hit.win.els[0].querySelectorAll('[data-act]')].indexOf(hit.el);
     else {
       // Never on the page itself: a stray tap would pause or skip the video. Pinch there.
@@ -840,6 +926,7 @@ function lookToClick(now) {
     const shift = stereo && depth ? (i ? -1 : 1) * focal * settings.sep / 2 / depth : 0;
     r.style.transform = `translate(${p.x + shift}px,${p.y}px)`;
     r.style.setProperty('--p', progress.toFixed(2));
+    r.style.opacity = dotOn ? '' : '0';
   });
   if (fire) select();
 }
@@ -989,3 +1076,4 @@ async function start() {
   catch { toast('Hand tracking could not load. Check your internet. Controller still works.', 8000); }
 }
 start();
+export { act };

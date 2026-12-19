@@ -42,6 +42,10 @@ the app cannot open other apps, so use their website.
 ## Drawing in the air
 Open **Draw** in the app list, pick a colour and pinch in empty space to draw. Lines stay where you drew them in the room; move your hand nearer or farther to draw in depth. Undo and Clear are in the Draw window.
 
+## Phone apps and Theater
+The **📱 My apps** tile (and the 📱 button in the bottom bar) lists apps from your phone; add them to your home with ＋. Opening one leaves the VR view, because Android cannot show another app inside this one.
+The **🎭 Theater** button on a video window turns the room dark and makes that video one big screen. Only a small Home bar is left; look down to show the dot, hold still for 3 seconds and the dot goes away.
+
 ## Your view
 Windows sit about 1.5 m away and are not huge, like in a headset. Open a second window and it appears beside the first;
 turn your head to look at it.

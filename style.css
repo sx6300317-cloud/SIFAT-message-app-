@@ -11,7 +11,7 @@ video { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-f
 .view { position: absolute; inset: 0; overflow: hidden; }
 .camera { width: 100%; height: 100%; position: relative; }
 .peek .camera, .peek #gl { visibility: hidden; }
-.peek .win[data-id="dock"] { visibility: visible; }
+.peek .win[data-id="dock"], .peek .win[data-id="cinebar"] { visibility: visible; }
 
 .win { position: absolute; left: 0; top: 0; flex-direction: column; background: rgba(8, 26, 40, var(--solid)); border: 2px solid rgba(111, 227, 255, .7); border-radius: 22px; overflow: hidden; font-size: 24px; backface-visibility: hidden; }
 .bar { display: flex; align-items: center; gap: 8px; padding: 6px 10px 6px 22px; background: rgba(111, 227, 255, .14); height: 58px; flex: none; }
@@ -96,3 +96,9 @@ video { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-f
 .win[data-id^="chrome"] .row { flex-wrap: wrap; }
 .swatches { display: flex; gap: 10px; justify-content: center; margin-bottom: 8px; }
 .swatch { width: 54px; min-width: 54px; height: 54px; border-radius: 50%; border: 3px solid rgba(255,255,255,.7); padding: 0; }
+.theater .eye video, .theater .eye canvas.world { opacity: .06; }
+.theater .win .bar, .theater .win .row { visibility: hidden; }
+.theater .win[data-id="cinebar"] .row { visibility: visible; }
+.theater .win { background: transparent; border-color: transparent; }
+.theater .win[data-id="cinebar"] { background: rgba(14,16,24,.82); border: 2px solid rgba(255,255,255,.18); border-radius: 36px; }
+.theater .page-area { box-shadow: 0 0 120px rgba(120,160,255,.35); }

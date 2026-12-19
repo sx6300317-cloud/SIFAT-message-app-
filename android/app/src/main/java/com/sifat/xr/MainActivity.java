@@ -7,6 +7,17 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.drawable.Drawable;
+import android.util.Base64;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import java.io.ByteArrayOutputStream;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.KeyEvent;
@@ -130,6 +141,43 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void type(int slot, String key) { runOnUiThread(() -> at(slot).type(key)); }
+
+        /** Every app on the phone that has a launcher icon: [{p: package, l: name, i: small png as base64}]. */
+        @JavascriptInterface
+        public String apps() {
+            JSONArray out = new JSONArray();
+            try {
+                PackageManager pm = getPackageManager();
+                Intent main = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+                List<ResolveInfo> found = new ArrayList<>(pm.queryIntentActivities(main, 0));
+                Collections.sort(found, (a, b) -> a.loadLabel(pm).toString().compareToIgnoreCase(b.loadLabel(pm).toString()));
+                for (ResolveInfo r : found) {
+                    String pkg = r.activityInfo.packageName;
+                    if (pkg.equals(getPackageName())) continue;
+                    Drawable d = r.loadIcon(pm);
+                    Bitmap bmp = Bitmap.createBitmap(72, 72, Bitmap.Config.ARGB_8888);
+                    Canvas c = new Canvas(bmp);
+                    d.setBounds(0, 0, 72, 72);
+                    d.draw(c);
+                    ByteArrayOutputStream png = new ByteArrayOutputStream();
+                    bmp.compress(Bitmap.CompressFormat.PNG, 90, png);
+                    out.put(new JSONObject().put("p", pkg).put("l", r.loadLabel(pm).toString())
+                            .put("i", Base64.encodeToString(png.toByteArray(), Base64.NO_WRAP)));
+                }
+            } catch (Exception ignored) {
+                // Return what we have.
+            }
+            return out.toString();
+        }
+
+        /** Opens another app. This leaves the VR view until the person comes back. */
+        @JavascriptInterface
+        public void launch(String pkg) {
+            runOnUiThread(() -> {
+                Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
+                if (i != null) startActivity(i);
+            });
+        }
 
         @JavascriptInterface
         public String url(int slot) { return at(slot).current(); }
