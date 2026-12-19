@@ -140,6 +140,13 @@ for (const b of home.bodies) {
 }
 /* ---------- apps from the phone ---------- */
 const phone = createWindow({ id: 'phone', title: 'My apps', w: 760, h: 640, pitch: -2*DEG, scale: 1.3, dist: 1400 });
+const SITES = {
+  'com.google.android.youtube': 'https://m.youtube.com', 'com.zhiliaoapp.musically': 'https://www.tiktok.com', 'com.ss.android.ugc.trill': 'https://www.tiktok.com',
+  'com.facebook.katana': 'https://m.facebook.com', 'com.instagram.android': 'https://www.instagram.com', 'com.netflix.mediaclient': 'https://www.netflix.com/browse',
+  'com.twitter.android': 'https://x.com', 'com.reddit.frontpage': 'https://www.reddit.com', 'com.spotify.music': 'https://open.spotify.com',
+  'com.pinterest': 'https://www.pinterest.com', 'com.google.android.apps.maps': 'https://www.google.com/maps', 'com.google.android.gm': 'https://mail.google.com',
+  'com.android.chrome': 'https://www.google.com', 'com.google.android.googlequicksearchbox': 'https://www.google.com', 'org.telegram.messenger': 'https://web.telegram.org',
+};
 let myApps = store.get('apps', []), allApps = null, picking = false, pickPage = 0;
 const iconOf = a => a.i ? `url(data:image/png;base64,${a.i})` : '';
 function drawPhone() {
@@ -180,9 +187,9 @@ function setShape(win, tall) {
   win.tall = tall;
   win.w = tall ? 540 : 924; win.h = tall ? 1010 : 728; win.scale = tall ? .82 : 1.15;
   for (const el of win.els) { el.style.width = win.w + 'px'; el.style.height = win.h + 'px'; el.classList.toggle('tall', tall); }
-  if (typeof theater !== 'undefined' && theater && theater.win === win) fitTheater(win);
+  if (win.big || (typeof theater !== 'undefined' && theater && theater.win === win)) fitTheater(win);
 }
-const isReels = u => /tiktok\.com|youtube\.com\/shorts|facebook\.com\/reel|instagram\.com\/reel/.test(u);
+const isReels = u => /tiktok\.com|youtube\.com\/shorts|facebook\.com|instagram\.com|x\.com|reddit\.com|pinterest\.com/.test(u);   // scrolling feeds are tall
 setInterval(() => {
   if (!native) return;
   for (const win of browsers) {
@@ -227,8 +234,8 @@ function enterTheater(win) {
   toast('Theater. Look down for the Home bar.');
 }
 // The screen fills most of the view (a tall reels window fills the height instead).
-function fitTheater(win) {
-  const hasPage = !!win.els[0].querySelector('.page-area');
+function fitTheater(win, whole = win.big && !theater) {
+  const hasPage = !whole && !!win.els[0].querySelector('.page-area');
   const area = hasPage ? pageArea(win) : { x: 0, y: 0, w: win.w, h: win.h };
   const byWidth = 0.9 * eyeW * win.dist / (focal * area.w), byHeight = 0.9 * eyeH * win.dist / (focal * area.h);
   win.scale = Math.min(byWidth, byHeight) / (stereo ? 1.15 : 1);
@@ -600,7 +607,19 @@ function act(name, arg, win) {
       if (a) { myApps = myApps.some(m => m.p === arg) ? myApps.filter(m => m.p !== arg) : [...myApps, a]; try { store.set('apps', myApps); } catch { toast('Too many apps to save'); } }
       return drawPhone();
     }
-    case 'app-launch': return bridge ? bridge.launch(arg) : toast('Phone apps work in the Android app only.');
+    case 'app-launch': {
+      // Apps that have a website open as a window here. Android cannot put any other app inside this one.
+      const site = SITES[arg];
+      if (site) return act('browse', site, win);
+      return bridge ? bridge.launch(arg) : toast('Phone apps work in the Android app only.');
+    }
+    case 'maximize': {
+      if (win.big) { Object.assign(win, win.big); win.big = null; return; }
+      win.big = { scale: win.scale, dist: win.dist, yaw: win.yaw, pitch: win.pitch, rest: win.rest };
+      win.dist = win.rest = 1700;
+      win.yaw = anglesFrom(screenRay(eyeW / 2, eyeH / 2, eyeW, eyeH, focal, q)).yaw;
+      return fitTheater(win, true);
+    }
     case 'theater': return enterTheater(win);
     case 'theater-exit': return leaveTheater();
     case 'ink-color': inkColor = arg; return;
@@ -1076,4 +1095,9 @@ async function start() {
   catch { toast('Hand tracking could not load. Check your internet. Controller still works.', 8000); }
 }
 start();
+// A maximise button on every window, like the reference.
+for (const w of windows) {
+  if (['home', 'dock', 'cinebar', 'kb'].includes(w.id) || w.id.startsWith('bubble')) continue;
+  for (const el of w.els) { const bar = el.querySelector('.bar'), s = bar?.querySelector('[data-act="smaller"]'); if (s) bar.insertBefore(btn('⤢', 'maximize'), s); }
+}
 export { act };

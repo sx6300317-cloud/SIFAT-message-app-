@@ -13,10 +13,11 @@ video { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-f
 .peek .camera, .peek #gl { visibility: hidden; }
 .peek .win[data-id="dock"], .peek .win[data-id="cinebar"] { visibility: visible; }
 
-.win { position: absolute; left: 0; top: 0; flex-direction: column; background: rgba(8, 26, 40, var(--solid)); border: 2px solid rgba(111, 227, 255, .7); border-radius: 22px; overflow: hidden; font-size: 24px; backface-visibility: hidden; }
-.bar { display: flex; align-items: center; gap: 8px; padding: 6px 10px 6px 22px; background: rgba(111, 227, 255, .14); height: 58px; flex: none; }
-.bar span { flex: 1; font-weight: 700; color: var(--cyan); }
-.bar .btn { min-width: 60px; min-height: 46px; padding: 8px 14px; }
+.win { position: absolute; left: 0; top: 0; flex-direction: column; background: rgba(22, 28, 42, var(--solid)); backdrop-filter: blur(14px); border: 1.5px solid rgba(255, 255, 255, .32); border-radius: 34px; box-shadow: 0 14px 40px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.25); overflow: hidden; font-size: 24px; backface-visibility: hidden; }
+.bar { display: flex; align-items: center; gap: 8px; padding: 6px 16px; background: rgba(255, 255, 255, .08); height: 58px; flex: none; }
+.bar span { flex: 1; font-weight: 600; color: #e9eefc; text-align: center; order: 0; font-size: 22px; }
+.bar .btn { min-width: 46px; min-height: 46px; padding: 0 12px; border-radius: 23px; background: rgba(255,255,255,.14); }
+.bar .btn[data-act="close"] { background: rgba(255, 90, 90, .55); }
 .body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 12px; position: relative; }
 .row { display: flex; gap: 10px; flex: none; align-items: center; }
 .btn { flex: 0 1 auto; padding: 12px 14px; min-height: 56px; border-radius: 12px; background: rgba(111, 227, 255, .16); text-align: center; white-space: nowrap; cursor: pointer; }
